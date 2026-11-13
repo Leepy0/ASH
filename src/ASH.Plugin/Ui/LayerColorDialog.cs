@@ -34,7 +34,7 @@ public sealed class LayerColorDialog : Form
         ClientSize = new Size(640, 700);
 
         // right padding leaves room for the vertical scroll bar (17 px at 96 dpi, scaled with the form), so no horizontal one appears
-        var table = new TableLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, ColumnCount = 5, BackColor = Theme.Panel, Padding = new Padding(16, 4, 16 + 17, 12) };
+        var table = new TableLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, ColumnCount = 5, BackColor = Theme.Panel, Padding = new Padding(24, 8, 24 + 17, 16) };
         // text columns size to their text (a fixed width would cut it at 125% / 150% Windows scaling)
         table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -42,9 +42,8 @@ public sealed class LayerColorDialog : Form
         table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         int row = 0;
-        var intro = new Label { Text = "AutoCAD 색 번호(1–255)로 정합니다. 바꾼 색은 이 PC에 저장되어 현재 도면과 이후 모든 ASH 명령에 쓰입니다.", ForeColor = Theme.Muted, AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(2, 8, 0, 8) };
-        table.Controls.Add(intro, 0, row++);
-        table.SetColumnSpan(intro, 5);
+        // what the dialog sets, as a tooltip on every number box
+        const string intro = "AutoCAD 색 번호(1–255)로 정합니다. 바꾼 색은 이 PC에 저장되어 현재 도면과 이후 모든 ASH 명령에 쓰입니다.";
         foreach (var layer in LayerColors.Table)
         {
             short start = current.TryGetValue(layer.Layer, out var v) && LayerColors.IsAci(v) ? v : layer.Default;
@@ -54,9 +53,10 @@ public sealed class LayerColorDialog : Form
             reset.FlatAppearance.BorderColor = Color.FromArgb(209, 213, 219);
             var r = (layer, box, swatch, reset);
             _rows.Add(r);
+            _tip.SetToolTip(box, intro);
             box.ValueChanged += (o, e) => Sync(r);
             reset.Click += (o, e) => box.Value = layer.Default;
-            table.Controls.Add(new Label { Text = layer.Layer, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(2, 0, 16, 0) }, 0, row);
+            table.Controls.Add(new Label { Text = layer.Layer, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 16, 0) }, 0, row);
             table.Controls.Add(new Label { Text = layer.Purpose, AutoSize = true, ForeColor = Theme.Muted, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 8, 0) }, 1, row);
             table.Controls.Add(swatch, 2, row);
             table.Controls.Add(box, 3, row);
@@ -64,26 +64,15 @@ public sealed class LayerColorDialog : Form
             Sync(r);
         }
 
-        var ok = Flat("확인", Theme.Accent, Color.White);
-        var cancel = Flat("취소", Theme.Panel, Theme.Text);
-        cancel.FlatAppearance.BorderColor = Color.FromArgb(209, 213, 219);
-        cancel.FlatAppearance.BorderSize = 1;
-        cancel.DialogResult = DialogResult.Cancel;
+        var ok = new DialogButton("확인", true);
+        var cancel = new DialogButton("취소", false) { DialogResult = DialogResult.Cancel };
         ok.Click += (o, e) => DialogResult = DialogResult.OK;
-        var all = new LinkLabel { Text = "모두 기본값", AutoSize = true, LinkColor = Theme.Accent };
-        all.LinkClicked += (o, e) => { foreach (var x in _rows) x.Box.Value = x.Layer.Default; };
-        var bar = new Panel { Dock = DockStyle.Bottom, Height = 54, BackColor = Theme.Bg };
-        bar.Controls.AddRange(new Control[] { all, ok, cancel });
-        bar.Layout += (o, e) =>
-        {
-            cancel.Location = new Point(bar.ClientSize.Width - 16 - cancel.Width, (bar.ClientSize.Height - cancel.Height) / 2);
-            ok.Location = new Point(cancel.Left - 8 - ok.Width, cancel.Top);
-            all.Location = new Point(16, (bar.ClientSize.Height - all.Height) / 2);
-        };
+        var all = new DialogButton("모두 기본값", false);
+        all.Click += (o, e) => { foreach (var x in _rows) x.Box.Value = x.Layer.Default; };
         AcceptButton = ok;
         CancelButton = cancel;
         Controls.Add(table); // Fill first, then the bottom bar docks before it
-        Controls.Add(bar);
+        Controls.Add(DialogUi.Bar(all, cancel, ok));
         Load += (o, e) => Theme.FitHeight(this, table); // after the windows exist: see FitHeight
     }
 
@@ -94,12 +83,5 @@ public sealed class LayerColorDialog : Form
         r.Swatch.BackColor = Color.FromArgb(cr, cg, cb);
         r.Reset.Enabled = (short)r.Box.Value != r.Layer.Default;
         _tip.SetToolTip(r.Swatch, "AutoCAD 색 번호 " + (int)r.Box.Value + (r.Box.Value == 7 ? " (배경에 따라 흰색·검정)" : ""));
-    }
-
-    private static Button Flat(string text, Color back, Color fore)
-    {
-        var b = new Button { Text = text, Size = new Size(88, 32), FlatStyle = FlatStyle.Flat, BackColor = back, ForeColor = fore, Font = Theme.Base, Cursor = Cursors.Hand, UseVisualStyleBackColor = false };
-        b.FlatAppearance.BorderSize = 0;
-        return b;
     }
 }

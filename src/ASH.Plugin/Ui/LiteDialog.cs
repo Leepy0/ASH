@@ -21,8 +21,6 @@ public sealed class LiteLayerRow
 /// The estimates are those of the exclusions the drawing was measured with; they do not follow the ticks. Touches no ZWCAD type.</summary>
 public sealed class LiteDialog : Form
 {
-    private static readonly Color Amber = Color.FromArgb(180, 83, 9), Red = Color.FromArgb(220, 38, 38), Green = Color.FromArgb(21, 128, 61);
-
     private readonly RadioButton[] _radio; // 0 = 자동, then one per level
     private readonly CheckBox _noBlobs;
     private readonly ListView _list;
@@ -44,9 +42,9 @@ public sealed class LiteDialog : Form
         MaximizeBox = MinimizeBox = false;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(497, 640); // 96 dpi; 17 px of it are for the scroll bar. FitHeight below keeps it on the screen
+        ClientSize = new Size(497, 700); // 96 dpi; 17 px of it are for the scroll bar. FitHeight below keeps it on the screen
 
-        var info = new Label { AutoSize = true, MaximumSize = new Size(448, 0), ForeColor = Theme.Muted, Margin = new Padding(2, 8, 0, 0), Text = $"{drawing}  →  {output}" };
+        var info = new Label { AutoSize = true, MaximumSize = new Size(448, 0), ForeColor = Theme.Muted, Margin = new Padding(0, 16, 0, 0), Text = $"{drawing}  →  {output}" };
 
         int auto = LiteLevels.Auto(levels.Select(e => e.Bytes).ToList());
         var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 2, 0, 4) };
@@ -62,7 +60,7 @@ public sealed class LiteDialog : Form
             var r = _radio[i] = new RadioButton { Text = i == 0 ? $"자동 ({auto}단계)" : $"{i - 1}단계", AutoSize = true, Margin = new Padding(2, 4, 0, 4) };
             table.Controls.Add(r, 0, i + 1);
             var e = levels[i == 0 ? auto : i - 1];
-            table.Controls.Add(Cell($"{Mb(e.Bytes)} MB", e.Bytes > LiteLevels.WarnBytes ? Red : e.Bytes > LiteLevels.TargetBytes ? Amber : Green, false), 1, i + 1);
+            table.Controls.Add(Cell($"{Mb(e.Bytes)} MB", e.Bytes > LiteLevels.WarnBytes ? Theme.Error : e.Bytes > LiteLevels.TargetBytes ? Theme.Warning : Theme.Ok, false), 1, i + 1);
             table.Controls.Add(Cell($"{e.Blobs.ToString("N0", CultureInfo.InvariantCulture)}개", Theme.Text, false), 2, i + 1);
         }
         _radio[Math.Min(_radio.Length - 1, (level ?? -1) + 1)].Checked = true;
@@ -81,14 +79,11 @@ public sealed class LiteDialog : Form
         _list.ItemCheck += (s, e) => { if (((LiteLayerRow)_list.Items[e.Index].Tag).State.Length > 0) e.NewValue = e.CurrentValue; }; // off and frozen are always out
         _list.Resize += (s, e) => _list.Columns[0].Width = Math.Max(120, _list.ClientSize.Width - 80);
 
-        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(16, 4, 16, 8), BackColor = Theme.Panel };
-        flow.Controls.AddRange(new Control[] { info, Theme.Section("단계"), table, _noBlobs, Theme.Section("레이어"), _list });
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(24, 0, 24, 16), BackColor = Theme.Panel };
+        flow.Controls.AddRange(new Control[] { info, DialogUi.Section("단계"), table, _noBlobs, DialogUi.Section("레이어"), _list });
 
-        var ok = Flat("만들기", Theme.Accent, Color.White);
-        var cancel = Flat("취소", Theme.Panel, Theme.Text);
-        cancel.FlatAppearance.BorderColor = Color.FromArgb(209, 213, 219);
-        cancel.FlatAppearance.BorderSize = 1;
-        cancel.DialogResult = DialogResult.Cancel;
+        var ok = new DialogButton("만들기", true);
+        var cancel = new DialogButton("취소", false) { DialogResult = DialogResult.Cancel };
         ok.Click += (s, e) =>
         {
             bool selectable(LiteLayerRow l) => l.State.Length == 0;
@@ -99,17 +94,10 @@ public sealed class LiteDialog : Form
                 && MessageBox.Show(this, $"10 MB 초과 ({Mb(chosen.Bytes)} MB)\nAutoMod 느려질 수 있음\n그대로 만들까요?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             DialogResult = DialogResult.OK;
         };
-        var bar = new Panel { Dock = DockStyle.Bottom, Height = 54, BackColor = Theme.Bg };
-        bar.Controls.AddRange(new Control[] { ok, cancel });
-        bar.Layout += (s, e) =>
-        {
-            cancel.Location = new Point(bar.ClientSize.Width - 16 - cancel.Width, (bar.ClientSize.Height - cancel.Height) / 2);
-            ok.Location = new Point(cancel.Left - 8 - ok.Width, cancel.Top);
-        };
         AcceptButton = ok;
         CancelButton = cancel;
         Controls.Add(flow); // Fill first, then the bottom bar docks before it
-        Controls.Add(bar);
+        Controls.Add(DialogUi.Bar(null, cancel, ok));
         Theme.FitHeight(this, null);
     }
 
@@ -117,11 +105,4 @@ public sealed class LiteDialog : Form
         new Label { Text = text, ForeColor = color, Font = header ? Theme.Small : Theme.Base, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(2, 4, 0, 4) };
 
     private static string Mb(long bytes) => (bytes / 1048576.0).ToString(bytes < 10 * 1048576 ? "0.00" : "0.0", CultureInfo.InvariantCulture);
-
-    private static Button Flat(string text, Color back, Color fore)
-    {
-        var b = new Button { Text = text, Size = new Size(88, 32), FlatStyle = FlatStyle.Flat, BackColor = back, ForeColor = fore, Font = Theme.Base, Cursor = Cursors.Hand, UseVisualStyleBackColor = false };
-        b.FlatAppearance.BorderSize = 0;
-        return b;
-    }
 }
