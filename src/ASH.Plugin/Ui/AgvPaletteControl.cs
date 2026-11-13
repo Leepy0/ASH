@@ -180,12 +180,9 @@ public sealed class AgvPaletteControl : UserControl
 
         var items = CommandTable.All.Where(c => c.Step == step).ToList();
         var primary = items.First(c => c.Role == CmdRole.Primary);
-        FlatButton? special = null;
-        if (step == 3) special = CpInputs(page);
-        if (step == CommandTable.Step3D) special = Inputs3d(page);
-        var main = special ?? Button(primary, Theme.Primary(primary.Text, primary.Glyph));
-        _tip.SetToolTip(main, primary.Tip);
-        page.Add(Theme.Px(8), main);
+        if (step == 3) CpInputs(page);
+        if (step == CommandTable.Step3D) Inputs3d(page);
+        page.Add(Theme.Px(8), Button(primary, Theme.Primary(primary.Text, primary.Glyph)));
 
         var cells = new List<Control>();
         foreach (var c in items.Where(c => c.Role == CmdRole.Secondary)) cells.Add(Button(c, Theme.Normal(c.Text, c.Glyph)));
@@ -222,7 +219,7 @@ public sealed class AgvPaletteControl : UserControl
     }
 
     // 3 CP: GROUP, prefix and CAP, then one cell per type (CpTypes.PaletteOrder); the blue button places a CP of the chosen type
-    private FlatButton CpInputs(Rows page)
+    private void CpInputs(Rows page)
     {
         var s = CpSettings.Current;
         var group = Field(s.Group, v => s.Group = v);
@@ -244,17 +241,7 @@ public sealed class AgvPaletteControl : UserControl
         {
             var b = Theme.KindCell(CpTypes.Korean(t), GlyphKind.Cp);
             cells[t] = b;
-            b.Click += (o, e) =>
-            {
-                if (s.Type == t) { AgvPalette.Send("AGVCP"); return; } // same type again keeps an edited prefix/CAP
-                // set before sending (AGVCP must see it whether ZWCAD queues or runs the command at once), put back when the send is refused
-                var (oldType, oldPrefix, oldCap) = (s.Type, s.Prefix, s.Cap);
-                s.Type = t; // also resets Prefix and Cap to the type's defaults
-                if (!AgvPalette.Send("AGVCP")) { s.Type = oldType; s.Prefix = oldPrefix; s.Cap = oldCap; return; }
-                prefix.Box.Text = s.Prefix;
-                cap.Box.Text = Cap(s.Cap);
-                ShowType();
-            };
+            b.Click += (o, e) => s.Place(t); // the same type again keeps an edited prefix/CAP; a refused send leaves all three as they were
         }
         var order = CpTypes.PaletteOrder;
         for (int i = 0; i < order.Length; i += 2) page.Add(i + 2 < order.Length ? Theme.Px(4) : Theme.Px(8), cells[order[i]], cells[order[i + 1]]);
@@ -265,16 +252,21 @@ public sealed class AgvPaletteControl : UserControl
         Action recolor = ShowType;
         Theme.LayerColorsChanged += recolor;
         Disposed += (o, e) => Theme.LayerColorsChanged -= recolor;
-
-        var place = Theme.Primary("CP 배치", GlyphKind.Cp);
-        place.Click += (o, e) => AgvPalette.Send("AGVCP");
-        return place;
+        // a new type from a cell here or from the ribbon's CP list: its default prefix and CAP
+        Action typed = () => OnUi(() => { prefix.Box.Text = s.Prefix; cap.Box.Text = Cap(s.Cap); ShowType(); });
+        s.TypeChanged += typed;
+        Disposed += (o, e) => s.TypeChanged -= typed;
     }
 
     // 3D: the kind goes to AGV3D as its keyword answer (design 2026-10-26 §8); wall and conveyor widths for AGV3DLINE
-    private FlatButton Inputs3d(Rows page)
+    private void Inputs3d(Rows page)
     {
         var kind = Combo(AssetKinds.Blocks.Select(k => ASH.Core.Cel.AssetShapes.Label(k)));
+        kind.SelectedIndex = Math.Max(0, Array.IndexOf(AssetKinds.Blocks, Line3dSettings.Kind));
+        kind.SelectedIndexChanged += (o, e) => Line3dSettings.SetKind(AssetKinds.Blocks[Math.Max(0, kind.SelectedIndex)]);
+        Action kept = () => OnUi(() => kind.SelectedIndex = Array.IndexOf(AssetKinds.Blocks, Line3dSettings.Kind)); // the ribbon's 3D list chose one
+        Line3dSettings.KindChanged += kept;
+        Disposed += (o, e) => Line3dSettings.KindChanged -= kept;
         page.Add(Theme.Px(8), Labelled("종류", kind));
         var wallW = Field(Line3dSettings.WallM.ToString(CultureInfo.CurrentCulture), v => { if (Line3dSettings.TryParseM(v, out var m)) Line3dSettings.WallM = m; });
         var convW = Field(Line3dSettings.ConvM.ToString(CultureInfo.CurrentCulture), v => { if (Line3dSettings.TryParseM(v, out var m)) Line3dSettings.ConvM = m; });
@@ -283,10 +275,7 @@ public sealed class AgvPaletteControl : UserControl
         _tip.SetToolTip(wallW.Box, "m · 점 클릭 · Enter 끝 · C 닫기 · U 되돌리기");
         _tip.SetToolTip(convW.Box, "m · 점 클릭 · Enter 끝 · C 닫기 · U 되돌리기");
         page.Add(Theme.Px(8), Labelled("벽 두께", wallW), Labelled("컨베이어 폭", convW));
-        var place = Theme.Primary("3D 배치", GlyphKind.Block);
         _tip.SetToolTip(kind, "크기: 블록 X/Y 배율 (1 = 기본 크기)");
-        place.Click += (o, e) => AgvPalette.Send("AGV3D " + AssetKinds.Blocks[Math.Max(0, kind.SelectedIndex)].Replace("_", "")); // AGV3D keyword: kind without '_'
-        return place;
     }
 
     private static string Cap(int cap) => cap == CpTypes.Infinity ? "무제한" : CpTypes.FormatCap(cap);

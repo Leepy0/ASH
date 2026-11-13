@@ -26,15 +26,17 @@ public sealed class CmdItem(int step, string text, GlyphKind glyph, string cmd, 
     public string Tip => Cmd.Length > 0 ? $"{Text} ({Cmd.Split(' ')[0]})" : Text;
 }
 
-/// <summary>Every palette/ribbon command in step order. The palette builds its buttons from it; the ribbon is to be built from it next.</summary>
+/// <summary>Every palette/ribbon command in step order. The palette and the ribbon (RibbonPlan) build their buttons from it.</summary>
 public static class CommandTable
 {
     public const int Step3D = 8;
+    /// <summary>The ribbon's own ASH panel (the palette shows these in its header and list tabs instead).</summary>
+    public const int StepAsh = 9;
 
     /// <summary>Step names by step number - 1 (index 7 = 3D).</summary>
     public static readonly string[] StepNames = { "준비", "경로", "CP", "교통제어", "검증", "입력", "실행", "3D" };
 
-    /// <summary>AGVCP's and AGV3D's own buttons hand over the palette's type/kind; their table rows are for the ribbon's split buttons.</summary>
+    /// <summary>CP 배치 and 3D 배치 run with the type/kind the palette and the ribbon share (CpSettings, Line3dSettings).</summary>
     public static readonly CmdItem[] All =
     {
         new(1, "양식 초기화", GlyphKind.Init, "AGVINIT", CmdRole.Primary),
@@ -64,7 +66,7 @@ public static class CommandTable
         new(2, "붓 · 지선", GlyphKind.PathType, "AGVPBRUSH S", CmdRole.Menu, "종류"),
         new(2, "붓 · 크랩", GlyphKind.PathType, "AGVPBRUSH C", CmdRole.Menu, "종류"),
 
-        new(3, "CP 배치", GlyphKind.Cp, "AGVCP", CmdRole.Primary),
+        new(3, "CP 배치", GlyphKind.Cp, "AGVCP", CmdRole.Primary) { Run = () => CpSettings.Current.Place(CpSettings.Current.Type) },
         // standby → load → unload → rtnload → rtnunload → finish in one go; takes the GROUP, leaves the type cells' state alone
         new(3, "순서 배치", GlyphKind.Path, "AGVCPROUTE", CmdRole.Secondary),
         new(3, "선택 CP 편집", GlyphKind.Cp, "AGVCPEDIT", CmdRole.Menu, "편집"),
@@ -97,12 +99,20 @@ public static class CommandTable
         new(7, "작업 고르기", GlyphKind.Search, "AGVCAUSEJOB", CmdRole.Menu, "원인"),
         new(7, "원인 지우기", GlyphKind.Init, "AGVCAUSECLEAR", CmdRole.Menu, "원인"),
 
-        new(Step3D, "3D 배치", GlyphKind.Block, "AGV3D", CmdRole.Primary),
+        new(Step3D, "3D 배치", GlyphKind.Block, "AGV3D", CmdRole.Primary) { Run = () => Line3dSettings.Place(Line3dSettings.Kind) },
         // the kind is handed over through Pending (the command runs after the click returns); a blocked send must not leave it behind
         Line3d("벽", Line3dSettings.Wall), Line3d("펜스", Line3dSettings.Fence), Line3d("컨베이어", Line3dSettings.Conv), Line3d("컨베이어 그림", Line3dSettings.ConvPicture),
         new(Step3D, "컨베이어 이름", GlyphKind.Path, "AGVCONV", CmdRole.Secondary),
         new(Step3D, "소비 지점", GlyphKind.Cp, "AGVCONVUSE", CmdRole.Secondary),
+
+        new(StepAsh, "팔레트", GlyphKind.Block, "AGVPALETTE", CmdRole.Primary),
+        // opens the palette with that list tab unfolded
+        List("문제", 0), List("찾기", 1), List("그룹", 2), List("루트", 3), List("원인", 4),
+        new(StepAsh, "공지", GlyphKind.Notice, "AGVNOTICE", CmdRole.Secondary),
+        new(StepAsh, "업데이트", GlyphKind.Update, "AGVUPDATE", CmdRole.Secondary),
     };
+
+    private static CmdItem List(string text, int index) => new(StepAsh, text, GlyphKind.Search, "", CmdRole.Menu, "목록") { Run = () => AgvPalette.OpenList(index) };
 
     private static CmdItem Line3d(string text, string kind) => new(Step3D, text, kind == Line3dSettings.Wall || kind == Line3dSettings.Fence ? GlyphKind.Block : GlyphKind.Path, "AGV3DLINE", CmdRole.Secondary)
     {
