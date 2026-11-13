@@ -3,14 +3,14 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
 
-// Usage: PaletteHost.exe <out.png> [tabIndex] [width] [--sample] [--settings] [--send [--old]].Constructing the palette touches no ZWCAD type, so no ZWCAD dlls are needed.
+// Usage: PaletteHost.exe <out.png> [step 1..7 | 3D] [width] [--list 0..4] [--sample] [--settings] [--send [--old]].Constructing the palette touches no ZWCAD type, so no ZWCAD dlls are needed.
 static class Program
 {
     [STAThread]
     static int Main(string[] args)
     {
         Application.EnableVisualStyles();
-        int tab = args.Length > 1 ? int.Parse(args[1]) : 0;
+        int step = args.Length > 1 ? (args[1].Equals("3D", StringComparison.OrdinalIgnoreCase) ? ASH.Plugin.Ui.CommandTable.Step3D : int.Parse(args[1])) : 1;
         int width = args.Length > 2 ? int.Parse(args[2]) : 280;
         if (Array.IndexOf(args, "--settings") >= 0) // the settings dialog instead of the palette (default values, sample server address)
         {
@@ -58,7 +58,8 @@ static class Program
             d.ShowDialog();
             return 0;
         }
-        var f = new Form { ClientSize = new Size(width, 900), FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Location = new Point(-2000, 0), ShowInTaskbar = false };
+        int li = Array.IndexOf(args, "--list"), openList = li >= 0 && li + 1 < args.Length ? int.Parse(args[li + 1]) : -1;
+        var f = new Form { ClientSize = new Size(width, 760), FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Location = new Point(-2000, 0), ShowInTaskbar = false };
         var c = new ASH.Plugin.Ui.AgvPaletteControl { Dock = DockStyle.Fill };
         f.Controls.Add(c);
         if (Array.IndexOf(args, "--sample") >= 0) Sample();
@@ -66,7 +67,8 @@ static class Program
         {
             try
             {
-                foreach (Control x in c.Controls) if (x is TabControl t) t.SelectedIndex = tab;
+                c.ShowStep(step);
+                c.ShowList(openList, fill: false); // after Sample: a check result opens the problem list by itself
                 Application.DoEvents();
                 using var bmp = new Bitmap(c.Width, c.Height);
                 c.DrawToBitmap(bmp, new Rectangle(0, 0, c.Width, c.Height));
@@ -95,16 +97,42 @@ static class Program
         new("XREF-BASE|A-WALL", "", true), new("공정_라인", "", true), new("설비_로봇", "", true), new("통로", "", true), new("표제란", "꺼짐", false),
     };
 
-    // sample rows for the check table and the finder, so the tabs can be shown without a drawing
+    static void Invoke(string type, string field, params object[] a)
+    {
+        var t = typeof(ASH.Plugin.Ui.PaletteStatus).Assembly.GetType("ASH.Plugin.Ui." + type)!;
+        var d = (Delegate?)t.GetField(field, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!.GetValue(null);
+        d?.DynamicInvoke(a);
+    }
+
+    // sample steps, check rows, finder, groups, routes and causes, so every screen can be shown without a drawing
     static void Sample()
     {
-        ASH.Plugin.Ui.PaletteStatus.SetCheck(3);
+        static ASH.Core.Layout.StepStatus S(int n, ASH.Core.Layout.StepState st, string sum, params ASH.Core.Layout.NextStep[] left) => new(n, st, sum, left);
+        static ASH.Core.Layout.NextStep N(string t, string c = "") => new(t, c);
+        var done = ASH.Core.Layout.StepState.Done;
+        var todo = ASH.Core.Layout.StepState.Todo;
+        Invoke("NextStepsPanel", "Show", new System.Collections.Generic.List<ASH.Core.Layout.StepStatus>
+        {
+            S(1, done, "양식 있음"), S(2, done, "경로 7"), S(3, todo, "CP 9 · 그룹 1", N("G1 · 언로딩 없음"), N("G1 · 대기 CP 없음")),
+            S(4, done, "block 2 · 교통 CP 3"), S(5, ASH.Core.Layout.StepState.Problem, "오류 2 · 경고 1", N("오류 2건", "AGVCHECK")),
+            S(6, todo, "입력 파일 없음", N("입력 파일 없음", "AGVEXCEL")), S(7, todo, "모델 없음", N("미전송", "AGVSEND")),
+        }, "example.dwg");
+        ASH.Plugin.Ui.PaletteStatus.Set("경로 P005 추가");
+        ASH.Plugin.Ui.PaletteStatus.SetCheck(2, 1);
         ASH.Plugin.Ui.PaletteStatus.SetFindings(new[]
         {
-            new ASH.Plugin.Ui.FindingRow("끝점이 이어지지 않음", "P003", "Path P003 has a free end", 1200, 800, true),
-            new ASH.Plugin.Ui.FindingRow("CP가 경로에서 벗어남", "L002", "CP L002 is off the path network", 5400, 300, true),
-            new ASH.Plugin.Ui.FindingRow("CP 이름 중복", "T001", "Duplicate CP name T001", 2000, 2000, true),
+            new ASH.Plugin.Ui.FindingRow("끊긴 끝", "P003", "끝점이 다른 경로와 이어지지 않음", 1200, 800, true),
+            new ASH.Plugin.Ui.FindingRow("경로 밖", "L002", "CP가 경로에서 벗어남", 5400, 300, true),
+            new ASH.Plugin.Ui.FindingRow("정차 CP 포함", "B001", "block 안에 정차 CP", 2000, 2000, true, warning: true),
         });
+        ASH.Plugin.Ui.PaletteStatus.SetGroups(new[] { new ASH.Core.Traffic.CpGroupInfo("G1", 6, 0, 0), new ASH.Core.Traffic.CpGroupInfo("", 3, 0, 0) });
+        Invoke("RouteRequest", "Materials", new System.Collections.Generic.List<(string, string)> { ("M001", "G1"), ("M002", "G1") });
+        var causes = new System.Collections.Generic.List<ASH.Plugin.Ui.CauseRow>
+        {
+            new(new ASH.Core.Runner.CauseInfo { Severity = 2, Title = "B001 늦은 해제", Fix = "block 나누기" }, 1, 0, 0, 10),
+            new(new ASH.Core.Runner.CauseInfo { Severity = 1, Title = "P002 간격 0.6 m", Fix = "간격 넓히기" }, 2, 0, 0, 10),
+        };
+        Invoke("CausePanel", "Show", causes, "작업 214 · 대수 4");
         var at = new ASH.Core.Geometry.Point2(0, 0);
         ASH.Plugin.Ui.PaletteStatus.SetObjects(new[]
         {
