@@ -18,8 +18,8 @@ internal static class RouteRequest
     /// <summary>Read by AGVROUTE.</summary>
     internal static Request? Pending;
 
-    /// <summary>Set by the palette: gets the materials (name, group) of the drawing's Excel input whenever AGVROUTE has read it.</summary>
-    internal static Action<IReadOnlyList<(string Material, string Group)>>? Materials;
+    /// <summary>Set by the palette: gets the materials (name, group) of the drawing's Excel input whenever AGVROUTE has read it; null = there is no input file.</summary>
+    internal static Action<IReadOnlyList<(string Material, string Group)>?>? Materials;
 
     /// <summary>False when the command was not sent (another command is running).</summary>
     public static bool Go(Kind kind, string material = "")

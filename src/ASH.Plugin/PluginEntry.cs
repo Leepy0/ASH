@@ -20,6 +20,8 @@ public sealed class PluginEntry : IExtensionApplication
         catch (System.Exception ex) { Debug.WriteLine("ASH ribbon: " + ex); PluginLog.Write("ribbon hook failed", ex); } // never throw from Initialize
         try { SaveCheck.Hook(); }
         catch (System.Exception ex) { PluginLog.Write("save check hook failed", ex); }
+        try { Commands.PathCommands.HookDocuments(); }
+        catch (System.Exception ex) { PluginLog.Write("document hook failed", ex); }
         try { StartUpdateCheck(); }
         catch (System.Exception ex) { Debug.WriteLine("ASH update: " + ex); }
     }
@@ -28,6 +30,8 @@ public sealed class PluginEntry : IExtensionApplication
     {
         try { SaveCheck.Unhook(); }
         catch (System.Exception ex) { Debug.WriteLine("ASH save check: " + ex); }
+        try { Commands.PathCommands.UnhookDocuments(); }
+        catch (System.Exception ex) { Debug.WriteLine("ASH documents: " + ex); }
         try { UnhookRibbon(); }
         catch (System.Exception ex) { Debug.WriteLine("ASH ribbon: " + ex); }
         try { StopUpdateCheck(); }

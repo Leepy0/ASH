@@ -40,7 +40,7 @@ public sealed class RouteCommands
         if (kind != RouteRequest.Kind.Clear)
         {
             input = Load(ed, force: kind == RouteRequest.Kind.List);
-            if (input == null) { PaletteStatus.Set("AGVROUTE: Excel 입력 없음"); return; }
+            if (input == null) { PaletteStatus.Set("AGVROUTE: 입력 파일 없음"); RouteRequest.Materials?.Invoke(null); return; }
             RouteRequest.Materials?.Invoke(input.Materials.Select(m => (m.Material, m.Group)).ToList());
             if (kind == RouteRequest.Kind.List) { PaletteStatus.Set($"AGVROUTE: 자재 {input.Materials.Count}개"); return; }
             if (req == null)

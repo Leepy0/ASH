@@ -69,7 +69,10 @@ internal static class SaveCheck
         if (!file.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase)) return;
         // an ASH command is waiting for input or working on the drawing: it reports itself, and DrawingUnits belongs to it
         if ((Application.GetSystemVariable("CMDNAMES") as string ?? "").IndexOf("AGV", StringComparison.OrdinalIgnoreCase) >= 0) return;
-        if (!UserSettings.Load().SaveCheck) return;
+        bool check = UserSettings.Load().SaveCheck;
+        // the step marks follow a save even with the check off (1 준비's "도면 저장"); only the status text is the check's
+        bool steps = NextStepsPanel.Wanted && Application.DocumentManager.MdiActiveDocument?.Database == db;
+        if (!check && !steps) return;
         double perMeter = PerMeter(db, file);
         var before = DrawingUnits.PerMeter;
         DrawingUnits.PerMeter = perMeter;
@@ -78,13 +81,14 @@ internal static class SaveCheck
             using (PluginLog.Time("저장 검증"))
             using (var tr = db.TransactionManager.StartTransaction()) // read only, never committed
             {
-                if (!HasAshLayers(db, tr)) return;
-                var layout = DrawingReader.Read(db, tr);
-                if (layout.Paths.Count + layout.Cps.Count + layout.Blocks.Count == 0) return;
+                bool ash = HasAshLayers(db, tr);
+                // no ASH layer, no ASH object: nothing to read
+                var layout = ash ? DrawingReader.Read(db, tr) : new ASH.Core.Layout.Layout();
                 var (errors, warnings) = CheckCommands.Count(layout);
-                PaletteStatus.Set(errors + warnings == 0 ? "검증: 문제 없음" : $"검증: 오류 {errors} · 경고 {warnings} (AGVCHECK)");
+                if (check && layout.Paths.Count + layout.Cps.Count + layout.Blocks.Count > 0)
+                    PaletteStatus.Set(errors + warnings == 0 ? "검증: 문제 없음" : $"검증: 오류 {errors} · 경고 {warnings}");
                 // the palette shows the active drawing; a save of another one (save all) leaves it alone
-                if (Application.DocumentManager.MdiActiveDocument?.Database == db) NextStepsPanel.Update(file, layout, true, (errors, warnings));
+                if (steps) NextStepsPanel.Update(file, layout, ash, (errors, warnings));
             }
         }
         finally { DrawingUnits.PerMeter = before; }

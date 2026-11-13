@@ -180,6 +180,7 @@ public static class AgvRibbon
                 }
             }
             catch (Exception ex) { PluginLog.Write("ribbon click failed", ex); } // never let it reach the WPF click handler
+            Tick(); // a checkable list item ticks itself on a click, also when the send was refused
         }
     }
 }

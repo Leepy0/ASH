@@ -40,7 +40,7 @@ public static class CommandTable
     public static readonly CmdItem[] All =
     {
         new(1, "양식 초기화", GlyphKind.Init, "AGVINIT", CmdRole.Primary),
-        new(1, "설정", GlyphKind.Settings, "", CmdRole.Secondary) { Run = () => { Commands.ExportCommands.OpenSettings(); return true; } },
+        new(1, "설정", GlyphKind.Settings, "AGVSETTINGS", CmdRole.Secondary) { Run = () => { Commands.ExportCommands.OpenSettings(); return true; } },
         new(1, "서버 설정", GlyphKind.Settings, "AGVSERVER", CmdRole.Secondary),
         new(1, "도면 경량화", GlyphKind.Lite, "AGVLITE", CmdRole.Secondary),
         new(1, "경량화 조정", GlyphKind.Lite, "AGVLITEX", CmdRole.Secondary),

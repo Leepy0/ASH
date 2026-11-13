@@ -35,6 +35,7 @@ public sealed class AgvPalette
                 _set = set;
                 _control = control;
                 PluginLog.Write("palette created");
+                NextStepsPanel.Recount(); // the step marks of the open drawing, without waiting for an ASH command
             }
             _set.Visible = true;
         }

@@ -23,6 +23,7 @@ public sealed class AgvPaletteControl : UserControl
     private readonly ListArea _lists;
     private readonly StatusLine _status;
     private IReadOnlyList<StepStatus> _steps = new StepStatus[0];
+    private int _problemRows;
     private int _step = 1;
 
     public AgvPaletteControl()
@@ -48,7 +49,12 @@ public sealed class AgvPaletteControl : UserControl
         _lists.Add("루트", RouteList());
         _lists.Add("원인", CausePanel.List(n => { _lists.SetCount(ListArea.Cause, n); if (n > 0) _lists.Open(ListArea.Cause); }));
         _status = new StatusLine { Dock = DockStyle.Bottom };
-        _status.ChipClicked += () => _lists.Open(ListArea.Problems);
+        _status.ChipClicked += () =>
+        {
+            _lists.Open(ListArea.Problems);
+            // a count without its list (after a command or a save only numbers come): AGVCHECK fills it
+            if (_problemRows == 0 && (_status.Unknown || _status.Total > 0)) AgvPalette.Send("AGVCHECK");
+        };
 
         Controls.Add(_body); // Fill first: later Top/Bottom controls dock before it
         Controls.Add(_lists);
@@ -59,6 +65,9 @@ public sealed class AgvPaletteControl : UserControl
         PaletteStatus.Line = t => OnUi(() => _status.SetText(t, false));
         PaletteStatus.Busy = () => OnUi(() => _status.SetText("다른 명령 실행 중", true));
         PaletteStatus.Check = (e, w) => OnUi(() => _status.SetCheck(e, w));
+        Action cleared = () => OnUi(() => _status.ClearCheck());
+        PaletteStatus.Cleared += cleared;
+        Disposed += (o, e) => PaletteStatus.Cleared -= cleared;
         NextStepsPanel.Show = (steps, name) => OnUi(() =>
         {
             _steps = steps;
@@ -172,7 +181,8 @@ public sealed class AgvPaletteControl : UserControl
         var page = new Rows { Visible = false };
         var summary = Theme.Words("", Theme.Body, Theme.Muted);
         var todo = Theme.TodoRow();
-        todo.Click += (o, e) => { if (todo.Tag is string c && c.Length > 0) AgvPalette.Send(c); };
+        // a table command runs as its button does (설정 opens the window directly); QSAVE and the like are sent
+        todo.Click += (o, e) => { if (todo.Tag is string c && c.Length > 0) _ = CommandTable.All.FirstOrDefault(x => x.Cmd == c)?.Execute() ?? AgvPalette.Send(c); };
         _summaries[step - 1] = summary;
         _todos[step - 1] = todo;
         page.Add(Theme.Px(8), summary);
@@ -297,11 +307,21 @@ public sealed class AgvPaletteControl : UserControl
             list.BeginUpdate();
             list.Items.Clear();
             foreach (var r in rows)
-                list.Items.Add(new ListViewItem(new[] { r.Warning ? "경고" : "오류", r.Target, r.Kind + " · " + r.Message }) { Tag = r, ForeColor = r.Warning ? Theme.Warning : Theme.Error, ToolTipText = r.Kind + " · " + r.Message });
+                list.Items.Add(new ListViewItem(new[] { r.Note ? "참고" : r.Warning ? "경고" : "오류", r.Target, r.Kind + " · " + r.Message })
+                    { Tag = r, ForeColor = r.Note ? Theme.Muted : r.Warning ? Theme.Warning : Theme.Error, ToolTipText = r.Kind + " · " + r.Message });
             list.EndUpdate();
-            _lists.SetCount(ListArea.Problems, rows.Count);
+            _problemRows = rows.Count;
+            _lists.SetCount(ListArea.Problems, rows.Count(r => !r.Note)); // the chip's count: 참고 rows are listed, not counted
             _lists.Open(ListArea.Problems); // §1: the end of a check opens the problem list
         });
+        Action cleared = () => OnUi(() =>
+        {
+            list.Items.Clear();
+            _problemRows = 0;
+            _lists.SetCount(ListArea.Problems, 0);
+        });
+        PaletteStatus.Cleared += cleared;
+        Disposed += (o, e) => PaletteStatus.Cleared -= cleared;
         return list;
     }
 
@@ -331,7 +351,10 @@ public sealed class AgvPaletteControl : UserControl
         text.Box.TextChanged += (o, e) => Apply();
         list.Picked += item => { if (item.Tag is FoundObject f) Navigator.Go(f.At.X, f.At.Y, f.Handle); };
         PaletteStatus.Objects = items => OnUi(() => { all = items.ToList(); loaded = true; PaletteStatus.WantsObjects = true; Apply(); });
-        _lists.Opened += i => { if (i == ListArea.Finder && !loaded) AgvPalette.Send("AGVFIND"); }; // the first visit fills the list by itself
+        _lists.Opened += i => { if (i == ListArea.Finder) AgvPalette.Send("AGVFIND"); }; // every visit fills the list afresh
+        Action cleared = () => OnUi(() => { all = new List<FoundObject>(); loaded = false; Apply(); });
+        PaletteStatus.Cleared += cleared;
+        Disposed += (o, e) => PaletteStatus.Cleared -= cleared;
         var top = new Rows { Dock = DockStyle.Top };
         top.Add(Theme.Px(4), category, text);
         top.Add(0, count);
@@ -339,7 +362,7 @@ public sealed class AgvPaletteControl : UserControl
     }
 
     // F1 group view: the ticked groups stay as they are, the others turn grey (강조) or disappear (숨김). AGVCPVIEW does it in the drawing.
-    // The list is filled after every ASH command (PaletteStatus.SetGroups); the first visit of the tab asks for one.
+    // The list is filled after every ASH command (PaletteStatus.SetGroups) and every visit of the tab asks for one.
     private Control GroupList()
     {
         var mode = CpViewMode.Highlight;
@@ -379,10 +402,8 @@ public sealed class AgvPaletteControl : UserControl
         hide.Click += (o, e) => SetMode(CpViewMode.Hide);
         showAll.Click += (o, e) => CpViewRequest.Go(mode, null);
 
-        var loaded = false;
         PaletteStatus.Groups = groups => OnUi(() =>
         {
-            loaded = true;
             busy = true;
             list.BeginUpdate();
             list.Items.Clear();
@@ -391,7 +412,10 @@ public sealed class AgvPaletteControl : UserControl
             busy = false;
             info.Text = groups.Count == 0 ? "그룹 없음" : $"그룹 {groups.Count} · CP {groups.Sum(g => g.Count)}";
         });
-        _lists.Opened += i => { if (i == ListArea.Groups && !loaded) AgvPalette.Send("AGVFIND"); }; // AGVFIND ends in Run, which fills the list
+        _lists.Opened += i => { if (i == ListArea.Groups) AgvPalette.Send("AGVFIND"); }; // AGVFIND ends in Run, which fills the list
+        Action cleared = () => OnUi(() => { busy = true; list.Items.Clear(); busy = false; info.Text = ""; });
+        PaletteStatus.Cleared += cleared;
+        Disposed += (o, e) => PaletteStatus.Cleared -= cleared;
 
         var top = new Rows { Dock = DockStyle.Top };
         top.Add(Theme.Px(4), highlight, hide, showAll);
@@ -423,10 +447,13 @@ public sealed class AgvPaletteControl : UserControl
         {
             list.BeginUpdate();
             list.Items.Clear();
-            foreach (var (material, group) in items) list.Items.Add(new ListViewItem(new[] { material, group }));
+            foreach (var (material, group) in items ?? new (string, string)[0]) list.Items.Add(new ListViewItem(new[] { material, group }));
             list.EndUpdate();
-            info.Text = items.Count == 0 ? "자재 없음" : $"자재 {items.Count}";
+            info.Text = items == null ? "입력 파일 없음" : items.Count == 0 ? "자재 없음" : $"자재 {items.Count}";
         });
+        Action cleared = () => OnUi(() => { list.Items.Clear(); info.Text = ""; });
+        PaletteStatus.Cleared += cleared;
+        Disposed += (o, e) => PaletteStatus.Cleared -= cleared;
         _lists.Opened += i => { if (i == ListArea.Routes) RouteRequest.Go(RouteRequest.Kind.List); }; // the workbook may have changed since the last visit
         var top = new Rows { Dock = DockStyle.Top };
         top.Add(Theme.Px(4), clear);
@@ -595,6 +622,7 @@ public sealed class AgvPaletteControl : UserControl
 
         public void SetStates(IReadOnlyList<StepStatus> steps)
         {
+            Array.Clear(_states, 0, _states.Length); // an empty list (another drawing, not counted yet) leaves every circle plain
             foreach (var s in steps) _states[s.Step - 1] = s.State;
             Invalidate();
         }
@@ -778,6 +806,9 @@ public sealed class AgvPaletteControl : UserControl
 
         public void SetText(string text, bool busy) { _text = text; _busy = busy; AccessibleName = text; Invalidate(); }
         public void SetCheck(int errors, int warnings) { _errors = errors; _warnings = warnings; Invalidate(); }
+        public void ClearCheck() { _errors = null; _warnings = 0; Invalidate(); }
+        public bool Unknown => _errors == null;
+        public int Total => (_errors ?? 0) + _warnings;
 
         protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Cursor = _chip.Contains(e.Location) ? Cursors.Hand : Cursors.Default; }
         protected override void OnMouseClick(MouseEventArgs e) { base.OnMouseClick(e); if (_chip.Contains(e.Location)) ChipClicked?.Invoke(); }

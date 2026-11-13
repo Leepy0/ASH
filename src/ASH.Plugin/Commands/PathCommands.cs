@@ -782,12 +782,79 @@ public sealed class PathCommands
         QueueNextSteps(false);
     }
 
+    /// <summary>Hooked for the plugin's life (PluginEntry): another drawing made active is counted afresh, a closed last one clears the palette.</summary>
+    internal static void HookDocuments()
+    {
+        Application.DocumentManager.DocumentActivated += OnActivated;
+        Application.DocumentManager.DocumentDestroyed += OnDestroyed;
+    }
+
+    internal static void UnhookDocuments()
+    {
+        Application.DocumentManager.DocumentActivated -= OnActivated;
+        Application.DocumentManager.DocumentDestroyed -= OnDestroyed;
+        StopWaiting();
+    }
+
+    private static void OnActivated(object sender, DocumentCollectionEventArgs e)
+    {
+        try
+        {
+            if (!Ui.NextStepsPanel.Wanted) return;
+            Ui.NextStepsPanel.Forget();
+            RecountNextSteps();
+        }
+        catch (System.Exception ex) { PluginLog.Write("drawing activated", ex); }
+    }
+
+    private static void OnDestroyed(object sender, DocumentDestroyedEventArgs e)
+    {
+        try { if (Ui.NextStepsPanel.Wanted) RecountNextSteps(); } // the idle read clears the palette when no drawing is left
+        catch (System.Exception ex) { PluginLog.Write("drawing closed", ex); }
+    }
+
+    // a command waited for input when the idle read came: the read waits for that command to end (once, not on every idle meanwhile)
+    static Document? _waitDoc;
+
+    private static void WaitForCommand(Document doc)
+    {
+        if (_waitDoc == doc) return;
+        StopWaiting();
+        _waitDoc = doc;
+        doc.CommandEnded += AfterCommand;
+        doc.CommandCancelled += AfterCommand;
+        doc.CommandFailed += AfterCommand;
+    }
+
+    private static void StopWaiting()
+    {
+        var d = _waitDoc;
+        _waitDoc = null;
+        if (d == null) return;
+        try
+        {
+            d.CommandEnded -= AfterCommand;
+            d.CommandCancelled -= AfterCommand;
+            d.CommandFailed -= AfterCommand;
+        }
+        catch (System.Exception ex) { PluginLog.Write("command wait unhook", ex); } // a closed drawing
+    }
+
+    private static void AfterCommand(object sender, CommandEventArgs e)
+    {
+        StopWaiting();
+        RecountNextSteps();
+    }
+
     private static void NextStepsOnIdle(object sender, EventArgs e)
     {
         Application.Idle -= NextStepsOnIdle;
         _nextQueued = false;
+        if (!Ui.NextStepsPanel.Wanted) return;
         var doc = Application.DocumentManager.MdiActiveDocument;
-        if (doc == null || !Ui.NextStepsPanel.Wanted) return;
+        if (doc == null) { Ui.NextStepsPanel.Forget(); return; }
+        // reading and locking the drawing while another command waits for input would get in its way (as SaveCheck)
+        if (!string.IsNullOrEmpty(Application.GetSystemVariable("CMDNAMES") as string)) { WaitForCommand(doc); return; }
         var before = DrawingUnits.PerMeter;
         try
         {
@@ -799,6 +866,7 @@ public sealed class PathCommands
                 var layout = DrawingReader.Read(doc.Database, tr);
                 Ui.NextStepsPanel.Update(doc.Name, layout, SaveCheck.HasAshLayers(doc.Database, tr));
                 if (Ui.PaletteStatus.WantsObjects) Ui.PaletteStatus.SetObjects(ObjectIndex.Build(layout, DrawingUnits.PerMeter));
+                RefreshCpGroups(doc.Database, tr); // another drawing made active has other groups
                 tr.Commit();
             }
             _nextFilled = true;

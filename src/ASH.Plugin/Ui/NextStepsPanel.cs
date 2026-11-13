@@ -50,6 +50,16 @@ internal static class NextStepsPanel
         Publish();
     }
 
+    /// <summary>Another drawing became active, or none is open: the palette drops what it showed of the last one until the next count.</summary>
+    internal static void Forget()
+    {
+        _layout = null;
+        _facts = null;
+        _file = "";
+        Show?.Invoke(new StepStatus[0], "");
+        PaletteStatus.Clear();
+    }
+
     /// <summary>Another read of the drawing once ZWCAD is idle (opening step 5, a command that wrote a file beside the drawing).</summary>
     internal static void Recount()
     {
@@ -76,14 +86,11 @@ internal static class NextStepsPanel
             built = arc.Exists;
             // with an input.xlsx its groups win and the workbook is not read here (slow, maybe encrypted): the CPs' groups have to do
             if (hasSettings && !hasInput) extra = SettingsFile.ParseGroups(s.Groups).Select(g => g.Group).ToList();
-            sent = SendChoice.LoadJob(dir) != null;
+            sent = SendChoice.JobSent(dir); // a job only picked (작업 고르기) on a drawing never sent is not a send
             // a job file from before the send time was written: its own write time
             DateTime? sentAt = sent ? SendChoice.LoadJobSentAt(dir)?.ToUniversalTime() ?? File.GetLastWriteTimeUtc(Path.Combine(dir, SendChoice.JobFileName)) : null;
             DateTime? builtAt = built ? arc.EnumerateFiles().Select(f => (DateTime?)f.LastWriteTimeUtc).DefaultIfEmpty(arc.LastWriteTimeUtc).Max() : null;
-            var ranAt = new[] { sentAt, builtAt }.Max();
-            var editedAt = new[] { File.Exists(dwgPath) ? File.GetLastWriteTimeUtc(dwgPath) : (DateTime?)null, hasInput ? File.GetLastWriteTimeUtc(xlsx) : null }.Max();
-            // shortcut: AGVMODEL marks input.xlsx right after writing the model, so edits within 2 minutes of a model or send are not seen; a stored model time would fix it
-            changed = ranAt != null && editedAt > ranAt + TimeSpan.FromMinutes(2);
+            changed = NextSteps.ChangedSince(sentAt, builtAt, File.Exists(dwgPath) ? File.GetLastWriteTimeUtc(dwgPath) : null, hasInput ? File.GetLastWriteTimeUtc(xlsx) : null);
         }
         catch (System.Exception ex) when (ex is FormatException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException) { }
         return new NextStepFacts(true, hasSettings, hasInput, built, errors, extra, hasTemplate, warnings, sent, changed);

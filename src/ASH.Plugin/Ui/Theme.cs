@@ -250,10 +250,17 @@ public sealed class FlatButton : Control
     protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { _down = Keys.None; Invalidate(); base.OnLostFocus(e); }
+    // a key whose press began elsewhere (Enter closing a dialog this button opened) must not click it on release
+    private Keys _down;
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) _down = e.KeyCode;
+        base.OnKeyDown(e);
+    }
     protected override void OnKeyUp(KeyEventArgs e)
     {
-        if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) OnClick(EventArgs.Empty);
+        if ((e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) && e.KeyCode == _down) { _down = Keys.None; OnClick(EventArgs.Empty); }
         base.OnKeyUp(e);
     }
 
