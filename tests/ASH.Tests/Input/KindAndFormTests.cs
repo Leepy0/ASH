@@ -40,15 +40,14 @@ public class KindAndFormTests
     }
 
     [Fact]
-    public void Flow_Is_Checked_And_An_Output_Without_A_Return_Leg_Is_Warned()
+    public void Flow_Is_Checked_And_An_Output_Without_A_Return_Leg_Is_Allowed()
     {
         ProjectInput With(string flow, bool ret) { var p = Good("Standard", "Box"); p.Materials[0] = p.Materials[0] with { Flow = flow, EmptyReturn = ret }; return p; }
         Assert.Empty(InputValidator.Validate(With("output", true), Cps));
         Assert.Empty(InputValidator.Validate(With("", false), Cps)); // blank = Supply
         var bad = Assert.Single(InputValidator.Validate(With("반출", true), Cps));
-        Assert.Equal(FindingCode.InputError, bad.Code); Assert.Contains("Output", bad.Message);
-        var w = Assert.Single(InputValidator.Validate(With("Output", false), Cps)); // nowhere to take the full container
-        Assert.Equal(FindingCode.InputWarning, w.Code); Assert.Contains("ReturnToCP", w.Message);
+        Assert.Equal(FindingCode.InputError, bad.Code); Assert.Contains("출하", bad.Message);
+        Assert.Empty(InputValidator.Validate(With("출하", false), Cps)); // an output of finished goods only
     }
 
     [Fact]

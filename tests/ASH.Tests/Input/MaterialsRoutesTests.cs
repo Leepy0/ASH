@@ -452,6 +452,25 @@ public class MaterialsRoutesTests
     }
 
     [Fact]
+    public void ExcelTemplate_Update_Turns_Old_English_Flow_And_Supply_Mode_Into_Korean()
+    {
+        var path = Tmp();
+        try
+        {
+            ExcelTemplate.Write(path);
+            EditCells(path, "AGV_Groups", ("SupplyMode", "cycle"));
+            EditCells(path, "Materials", ("Flow", "Output"));
+            var changes = ExcelTemplate.Update(path, null);
+            using var wb = ExcelReader.Open(path);
+            var g = wb.Worksheet("AGV_Groups"); var m = wb.Worksheet("Materials");
+            Assert.Equal("순환", g.Cell(3, Col(g, "SupplyMode")).GetString());
+            Assert.Equal("출하", m.Cell(3, Col(m, "Flow")).GetString());
+            Assert.Contains("Materials: Flow 1칸 한글로 바꿈", changes);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void ExcelTemplate_Has_The_Supply_Mode_Column_And_The_Cycle_Follow_Rate()
     {
         var path = Tmp();
@@ -461,8 +480,8 @@ public class MaterialsRoutesTests
             using var wb = ExcelReader.Open(path);
             var g = wb.Worksheet("AGV_Groups"); int c = Col(g, "SupplyMode");
             Assert.Equal(c, Col(g, "FinishCP") + 1);
-            Assert.Equal(("공급 방식", "Call"), (g.Cell(2, c).GetString(), g.Cell(3, c).GetString()));
-            Assert.Equal("\"Call,Cycle\"", g.Cell(3, c).GetDataValidation().Value);
+            Assert.Equal(("공급 방식", "호출"), (g.Cell(2, c).GetString(), g.Cell(3, c).GetString()));
+            Assert.Equal("\"호출,순환\"", g.Cell(3, c).GetDataValidation().Value);
             var s = wb.Worksheet("Settings");
             int row = Enumerable.Range(3, 40).First(r => s.Cell(r, 1).GetString() == "CycleFollowRate");
             Assert.Equal(("순환 뒤차 대기율", 0.95), (s.Cell(row, 3).GetString(), s.Cell(row, 2).GetDouble()));

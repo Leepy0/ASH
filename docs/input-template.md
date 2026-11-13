@@ -32,8 +32,8 @@
 | 시트 | 열 (단위) |
 |---|---|
 | AGV_Types | Type, SpeedLoaded(m/s), SpeedEmpty(m/s), Capacity(용기 수), LoadTime(초), UnloadTime(초), Length(m), Width(m), Kind(목록: Standard / Conveyor / Ant / Magnet), *Category(분류 메모), SpeedLoadedCurve(m/s, 빈칸=직선), SpeedEmptyCurve(m/s, 빈칸=직선), Accel(m/s²), Decel(m/s²), MTBF(초, 0=없음), MTTR(초), Color, Asset(에셋 이름, 비워 둔다)* |
-| AGV_Groups | Group, Type(AGV_Types 목록에서 선택, 여러 그룹이 같은 타입을 써도 된다), MinCount(≥1), MaxCount(≥MinCount), StandbyCPs(쉼표 구분), Dispatch(Nearest / FIFO), FinishCP(선택), SupplyMode(공급 방식, 목록: Call / Cycle, 빈칸 = Call) |
-| Materials | Material, Group(운반 그룹, AGV_Groups 목록), TaktTime(초, >0), UnitsPerCycle(소요 원수), UnitsPerContainer(용기당 자재 수량, ≥1), CallThreshold(호출 임계, 용기), Form(목록: Box / Pallet / Trolley), SupplyFromCP(load CP, 여러 개 가능), SupplyToCP(unload CP, 여러 개 가능), ReturnFromCP(rtnload CP, 선택), ReturnToCP(rtnunload CP, 선택), *Station(공정명, 메모), CallThresholdQty(호출 임계, 자재) → CallThresholdTotal(합계, 자동), UnloadThreshold(언로딩 임계, 용기) + UnloadThresholdQty(언로딩 임계, 자재) → UnloadThresholdTotal(합계, 자동), InitStock / SafetyStock(용기, `-` 또는 빈칸 = Settings 기본값), LoadLength / LoadWidth / LoadHeight(m, `-` 또는 빈칸 = 형태별 기본값), Flow(목록: Supply / Output, 빈칸 = Supply), Use(목록: Y / N, 빈칸 = Y. 아래 "자재 사용 여부"), BufferCP(buffer CP, 선택), ExtraTime(초), BufferWaitSec(버퍼 대기 허용, 초, 빈칸 = 0, ≥0)* |
+| AGV_Groups | Group, Type(AGV_Types 목록에서 선택, 여러 그룹이 같은 타입을 써도 된다), MinCount(≥1), MaxCount(≥MinCount), StandbyCPs(쉼표 구분), Dispatch(Nearest / FIFO), FinishCP(선택), SupplyMode(공급 방식, 목록: 호출 / 순환, 빈칸 = 호출. 예전 값 Call / Cycle도 읽는다) |
+| Materials | Material, Group(운반 그룹, AGV_Groups 목록), TaktTime(초, >0), UnitsPerCycle(소요 원수), UnitsPerContainer(용기당 자재 수량, ≥1), CallThreshold(호출 임계, 용기), Form(목록: Box / Pallet / Trolley), SupplyFromCP(load CP, 여러 개 가능), SupplyToCP(unload CP, 여러 개 가능), ReturnFromCP(rtnload CP, 선택), ReturnToCP(rtnunload CP, 선택), *Station(공정명, 메모), CallThresholdQty(호출 임계, 자재) → CallThresholdTotal(합계, 자동), UnloadThreshold(언로딩 임계, 용기) + UnloadThresholdQty(언로딩 임계, 자재) → UnloadThresholdTotal(합계, 자동), InitStock / SafetyStock(용기, `-` 또는 빈칸 = Settings 기본값), LoadLength / LoadWidth / LoadHeight(m, `-` 또는 빈칸 = 형태별 기본값), Flow(목록: 공급 / 출하, 빈칸 = 공급. 예전 값 Supply / Output도 읽는다), Use(목록: Y / N, 빈칸 = Y. 아래 "자재 사용 여부"), BufferCP(buffer CP, 선택), ExtraTime(초), BufferWaitSec(버퍼 대기 허용, 초, 빈칸 = 0, ≥0)* |
 | *(예전 양식) Routes* | Material, SupplyFromCP, SupplyToCP, BufferCP, ReturnFromCP, ReturnToCP, ExtraTime, BufferWaitSec. 지금 양식은 이 열들이 Materials의 자재 행에 있다(자재당 경로 1개). 아래 "예전 양식의 Routes 시트" |
 | Conveyors (선택) | Conveyor(CAD 컨베이어 이름), Material(소비 자재), ProductTakt(제품 투입 간격, 초, 빈칸 = 60), Speed(m/s, 빈칸 = 0.3), Capacity(동시에 올라갈 제품 수, 빈칸 = 길이로 자동), ConsumeAt(소비 지점, 폴리선 시작에서 m, 빈칸 = 끝). 아래 "컨베이어" |
 
@@ -52,7 +52,7 @@
 `input.xlsx`가 이미 있으면 `AGVEXCEL`이 묻는다.
 
 - O(기본): 열기만 한다.
-- U 갱신: 입력한 값은 그대로 두고 도면에서 새로 생긴 것만 뒤에 붙인다. 새 그룹(타입은 AGV_Types의 첫 타입), 기존 그룹의 새 standby CP, 아직 Materials의 SupplyFromCP에 없는 load CP(새 자재 이름 `M###`의 한 행, 경로 포함). 빠진 시트·열·Settings 키를 더하고, 예전 양식의 AGV_Types.Group 열은 지운다. 예전 양식의 Routes 시트는 Materials에 합친다(아래). 열 순서는 바꾸지 않고, 나란히 있는 고급 열끼리 그룹으로 묶어 접는다(이미 묶인 열은 그대로). 빈 호출 임계에는 제안 값을 넣는다. 바뀐 내용은 명령줄에 한 줄씩 나오고, 마지막 줄은 입력 필요 요약이다. 도면에서 지운 CP·그룹은 지우지 않는다(검증 오류로 알려 준다).
+- U 갱신: 입력한 값은 그대로 두고 도면에서 새로 생긴 것만 뒤에 붙인다. 새 그룹(타입은 AGV_Types의 첫 타입), 기존 그룹의 새 standby CP, 아직 Materials의 SupplyFromCP에 없는 load CP(새 자재 이름 `M###`의 한 행, 경로 포함). 빠진 시트·열·Settings 키를 더하고, 예전 양식의 AGV_Types.Group 열은 지운다. 예전 양식의 Routes 시트는 Materials에 합친다(아래). 열 순서는 바꾸지 않고, 나란히 있는 고급 열끼리 그룹으로 묶어 접는다(이미 묶인 열은 그대로). 빈 호출 임계에는 제안 값을 넣는다. 예전 영문 값(Flow의 Supply/Output, SupplyMode의 Call/Cycle)은 한글(공급/출하, 호출/순환)로 바꾼다. 바뀐 내용은 명령줄에 한 줄씩 나오고, 마지막 줄은 입력 필요 요약이다. 도면에서 지운 CP·그룹은 지우지 않는다(검증 오류로 알려 준다).
 - W 덮어쓰기: 한 번 더 확인한 뒤 새 양식으로 바꾼다.
 
 U·W 모두 원래 파일을 `input.bak.<날짜_시각>.xlsx`로 먼저 복사한다. 갱신은 2행 설명도 현재 양식으로 바꾼다.
@@ -73,10 +73,15 @@ U·W 모두 원래 파일을 `input.bak.<날짜_시각>.xlsx`로 먼저 복사�
 
 `AGVEXCEL`(W·U)은 호출 임계(CallThreshold)가 빈 행에 제안 값을 넣는다. W와 U가 새로 붙인 행은 예시 값(4) 대신 제안 값이 들어간다. 입력한 값은 바꾸지 않는다(호출 임계(자재) 열에 값이 있으면 빈칸으로 보지 않는다).
 
-- 값 = 공급 한 사이클 동안 쓰는 용기 수(올림) + 1. 사이클 = 도면 경로 길이(load → buffer → unload, m) ÷ 적재 속도 + 로딩 + 언로딩 + 추가 시간(공급 상한 검증과 같은 식), 용기 하나가 버티는 시간 = T/T × 용기당 자재 수량 ÷ 소요 원수.
+- 값 = 공급 한 사이클 동안 쓰는 용기 수(올림) + 1. 사이클 = 도면 경로 길이(load → buffer → unload, m) ÷ 적재 속도 + 로딩 + 언로딩 + 추가 시간("호출 임계 부족" 검증과 같은 식), 용기 하나가 버티는 시간 = T/T × 용기당 자재 수량 ÷ 소요 원수.
 - 검증 경고를 피하도록 안전재고(자재 값, 없으면 Settings) + 1 이상, 1회 소비량(소요 원수 ÷ 용기당 수량, 올림) 이상으로 올린다. 예: 80 m, 1 m/s, 로딩·언로딩 20초 → 120초, 용기 600초 → 1 + 1 = 2, 안전재고 2라서 3.
 - 그룹의 타입 속도, T/T, 수량, 도면 경로(길이)를 알아야 넣는다. 하나라도 모르면 칸을 그대로 둔다. 길이는 `ash.settings.tsv`의 Scale로 m로 바꾼다.
 - 명령줄: `Materials: M001 호출 임계 3 (제안)`. 제안이므로 운영에 맞게 고친다.
+
+### 공급 사이클 검증(도면 길이를 알 때, 순환 그룹 제외)
+
+- 호출 임계 부족(자재별): 공급 사이클 ÷ 용기 하나가 버티는 시간 > CallThreshold. 대수와 무관하다.
+- 대수 부족(그룹별): 자재마다 사이클 ÷ (버티는 시간 × 타입 Capacity)를 더해 올림한 대수 > MaxCount. 적재 구간만 계산하고, 길이를 모르는 자재는 뺀다.
 
 ### 입력 필요 요약
 
@@ -170,19 +175,19 @@ Materials의 SupplyFromCP / SupplyToCP / BufferCP / ReturnFromCP / ReturnToCP와
 CAD의 컨베이어(`AGV_CONV` 폴리선, `AGVCONV`로 이름을 붙인 것)가 자재를 소비하는 방식을 정한다. 시트는 비어 있어도 되고, 없어도 읽는다. 1행 헤더, 2행 설명, 3행부터 데이터이며 열은 머리글 이름으로 찾는다. 예시 행은 없다.
 
 - 한 행 = 컨베이어 하나. `Material`은 그 컨베이어가 소비하는 자재(Materials 목록에서 고른다). 한 자재를 컨베이어 둘이 소비할 수 없다.
-- 이 자재는 Materials의 `TaktTime`을 무시하고 `ProductTakt`를 쓴다(T/T 칸은 비워도 된다). 제품 1개당 자재 수량은 그 자재의 `UnitsPerCycle`(소요 원수)이다(예전 양식의 `UnitsPerProduct` 열은 읽지 않는다). 검증이 자재마다 정보 메시지로 알린다. 그래서 기대 소비량, 자재 품절, 공급 상한 검증은 같은 식 그대로 컨베이어 값으로 계산된다.
+- 이 자재는 Materials의 `TaktTime`을 무시하고 `ProductTakt`를 쓴다(T/T 칸은 비워도 된다). 제품 1개당 자재 수량은 그 자재의 `UnitsPerCycle`(소요 원수)이다(예전 양식의 `UnitsPerProduct` 열은 읽지 않는다). 검증이 자재마다 정보 메시지로 알린다. 그래서 기대 소비량, 자재 품절, 호출 임계 부족·대수 부족 검증은 같은 식 그대로 컨베이어 값으로 계산된다.
 - Conveyors에 없는 자재는 지금처럼 Materials의 TaktTime으로 시간 소비한다.
 - 검증: 컨베이어 이름 중복, 이름·자재 비어 있음, Materials에 없는 자재(Use가 N인 자재의 컨베이어 행은 함께 빠진다), 자재 하나에 컨베이어 둘, `ProductTakt`·`Speed`·소비 자재의 소요 원수 ≤ 0, `Capacity` < 1(정수여야 함), `ConsumeAt` < 0은 오류이다. CAD에 그 이름의 컨베이어가 있는지는 여기서 보지 않는다.
 
-## 생산 출하(Flow = Output)
+## 생산 출하(Flow = 출하)
 
-빈 용기를 라인에 가져다주고 풀 용기를 창고나 다음 공정으로 가져가는 흐름은 Materials의 Flow를 `Output`으로 하고 경로 열을 이렇게 넣는다.
+빈 용기를 라인에 가져다주고 풀 용기를 창고나 다음 공정으로 가져가는 흐름은 Materials의 Flow를 `출하`(예전 값 `Output`)로 하고 경로 열을 이렇게 넣는다.
 - SupplyFromCP = 빈 용기 보관 위치, SupplyToCP = 라인(빈 용기 하차), ReturnFromCP = 라인(풀 용기 상차), ReturnToCP = 창고·다음 공정(풀 용기 하차).
 - TaktTime = 용기 하나가 차는 시간, 호출 임계 = 라인에 남은 빈 용기 수.
-- 계산은 공급과 같다(빈 용기를 "소비"하는 것으로 본다). 다른 점은 그림과 표시뿐이다: 공급 구간에 빈 용기, 회수 구간에 풀 용기 그림이 나오고, 결과 표의 자재 이름에 "(반출)"이 붙는다. 반출 자재의 공급 횟수 = 빈 용기 전달·풀 용기 반출 횟수, 자재 품절 = 빈 용기가 떨어져 생산이 멈춘 시간.
-- ReturnFromCP/ReturnToCP가 없으면 풀 용기를 가져가지 않으므로 경고가 나온다.
+- 계산은 공급과 같다(빈 용기를 "소비"하는 것으로 본다). 다른 점은 그림과 표시뿐이다: 공급 구간에 빈 용기, 회수 구간에 풀 용기 그림이 나오고, 결과 표에는 자재 이름 그대로 나온다. 출하 자재의 공급 횟수 = 빈 용기 전달·풀 용기 출하 횟수, 자재 품절 = 빈 용기가 떨어져 생산이 멈춘 시간.
+- 회수 CP(ReturnFromCP/ReturnToCP)가 있으면 빈 용기 공급 + 풀 용기 출하, 없으면 완제품만 싣고 나가는 출하다(경고 없음).
 - 풀 용기가 라인 옆에 쌓이는 한도(출하 버퍼)와 빈 용기·풀 용기를 따로 나르는 운영은 반영하지 않는다. 교환(빈 용기 내려놓고 풀 용기 싣기) 운영에 맞는다.
-- Output으로 바꾸면 입력 서명이 달라지므로 AGVMODEL로 모델을 다시 만든다(그림이 로직에 들어감). 예전 양식은 AGVEXCEL 갱신(U)으로 Flow 열이 생긴다.
+- 출하로 바꾸면 입력 서명이 달라지므로 AGVMODEL로 모델을 다시 만든다(그림이 로직에 들어감). 예전 양식은 AGVEXCEL 갱신(U)으로 Flow 열이 생긴다.
 
 ## 임계값과 빈 용기 회수
 
@@ -286,14 +291,14 @@ Stations·Ext 시트는 양식에서 뺐다(모델에 아무 영향이 없었다
 
 | 값 | 동작 |
 |---|---|
-| Call(빈칸) | 지금 방식. 재고가 호출 임계 이하면 호출, 대기 CP의 차량이 운반 |
-| Cycle | 호출 없이 차량이 계속 순환. 대기 CP 없음 |
+| 호출(빈칸, 예전 값 Call) | 지금 방식. 재고가 호출 임계 이하면 호출, 대기 CP의 차량이 운반 |
+| 순환(예전 값 Cycle) | 호출 없이 차량이 계속 순환. 대기 CP 없음 |
 
-- Cycle 그룹 입력 조건:
+- 순환 그룹 입력 조건:
   - 이 그룹의 자재 행: 정확히 하나(아니면 오류).
   - StandbyCPs, FinishCP: 쓰지 않음(값이 있으면 경고).
   - CallThreshold: 쓰지 않음(경고 없음).
-- Cycle 순서: 다음 상차 CP → LoadTime 동안 Capacity만큼 적재 → (버퍼 대기) → 다음 공정의 하차 CP → 재고가 언로딩 임계 이하가 될 때까지 대기 → UnloadTime 뒤 재고 증가 → (회수 구간) → 처음으로.
+- 순환 순서: 다음 상차 CP → LoadTime 동안 Capacity만큼 적재 → (버퍼 대기) → 다음 공정의 하차 CP → 재고가 언로딩 임계 이하가 될 때까지 대기 → UnloadTime 뒤 재고 증가 → (회수 구간) → 처음으로.
 - 공정 차례: 운행마다 다음 공정. 앞 공정 재고가 안 내려가면 그 공정에서 계속 대기(공급 대기 통계로 보임).
 - 시작 위치: 상차→하차 경로 위에 간격을 둔 자동 시작 CP. 도면에 그릴 것 없음.
 - 대수별 모델: 시험하는 대수만큼만 차량을 넣어 따로 빌드. 이름 `<모델>_c<대수>`(그룹이 여럿이면 `_c3x2`). 처음 쓸 때 한 번 빌드, 이후 다시 씀.
