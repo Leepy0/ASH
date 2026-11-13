@@ -19,7 +19,7 @@ namespace ASH.Plugin.Ui;
 public sealed class InputDialog : Form
 {
     static readonly Dictionary<string, string> TabNames = new Dictionary<string, string>
-        { ["Materials"] = "자재", ["AGV_Groups"] = "그룹", ["AGV_Types"] = "종류", ["Conveyors"] = "컨베이어" };
+        { ["Materials"] = "자재", ["AGV_Groups"] = "그룹", ["AGV_Types"] = "타입", ["Conveyors"] = "컨베이어" };
 
     static readonly Color AutoBack = Color.FromArgb(243, 244, 246);
     static readonly Color ErrorBack = Rgb(ExcelMarks.ErrorRgb), WarnBack = Rgb(ExcelMarks.WarnRgb);

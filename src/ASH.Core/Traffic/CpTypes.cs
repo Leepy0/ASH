@@ -44,12 +44,12 @@ public static class CpTypes
 
     public static string FormatCap(int cap) => cap == Infinity ? "INF" : (cap > 0 ? cap : 1).ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>"INF", "inf", "infinity", "무한" or "∞" is unlimited; a positive whole number is itself. Anything else is not a capacity.</summary>
+    /// <summary>"INF", "inf", "infinity", "무한", "무제한" or "∞" is unlimited; a positive whole number is itself. Anything else is not a capacity.</summary>
     public static bool TryParseCap(string? text, out int cap)
     {
         cap = 1;
         var t = (text ?? "").Trim();
-        if (t.Equals("INF", StringComparison.OrdinalIgnoreCase) || t.Equals("INFINITY", StringComparison.OrdinalIgnoreCase) || t == "무한" || t == "∞") { cap = Infinity; return true; }
+        if (t.Equals("INF", StringComparison.OrdinalIgnoreCase) || t.Equals("INFINITY", StringComparison.OrdinalIgnoreCase) || t == "무한" || t == "무제한" || t == "∞") { cap = Infinity; return true; }
         if (int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 0) { cap = n; return true; }
         return false; // cap stays 1
     }

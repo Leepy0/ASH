@@ -125,7 +125,7 @@ public sealed class ServerCommands
 
         var folder = Path.GetFileName(dir.TrimEnd('\\', '/'));
         var drawing = Path.GetFileNameWithoutExtension((string)Application.GetSystemVariable("DWGNAME"));
-        var info = results ? "이 PC의 ash-run 결과를 모델과 함께 서버에 올립니다." : $"서버 대기 {q.Ahead}건";
+        var info = results ? "이 PC 결과 · 모델" : $"서버 대기 {q.Ahead}건";
         if (!results)
         {
             if (!string.IsNullOrEmpty(q.Busy)) info += $" ({q.Busy})";

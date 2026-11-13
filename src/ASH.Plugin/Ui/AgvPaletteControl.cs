@@ -502,38 +502,6 @@ public sealed class AgvPaletteControl : UserControl
         return c;
     }
 
-    /// <summary>A list box that looks like the text boxes (<see cref="Boxed"/>): its own square frame and grey arrow button are painted over with
-    /// the rounded line frame and a chevron, on screen (WM_PAINT) and in DrawToBitmap (WM_PRINT).</summary>
-    private sealed class FramedCombo : ComboBox
-    {
-        protected override void WndProc(ref Message m)
-        {
-            base.WndProc(ref m);
-            const int WM_PAINT = 0x000F, WM_PRINT = 0x0317;
-            if (m.Msg == WM_PAINT) using (var g = Graphics.FromHwnd(Handle)) Frame(g);
-            else if (m.Msg == WM_PRINT) using (var g = Graphics.FromHdc(m.WParam)) Frame(g);
-        }
-
-        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
-        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
-
-        private void Frame(Graphics g)
-        {
-            int arrow = SystemInformation.VerticalScrollBarWidth + Theme.Px(4);
-            using (var b = new SolidBrush(Theme.Panel)) g.FillRectangle(b, Width - arrow - 1, 1, arrow, Height - 2);
-            Theme.Chevron(g, new Rectangle(Width - arrow - 1, 0, arrow - Theme.Px(4), Height), true);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var outside = new Region(ClientRectangle))
-            using (var path = Theme.Round(new Rectangle(0, 0, Width - 1, Height - 1), Theme.Corner))
-            {
-                outside.Exclude(path);
-                using (var b = new SolidBrush(Parent?.BackColor ?? Theme.Bg)) g.FillRegion(b, outside);
-                using (var p = new Pen(Theme.Panel, 2)) g.DrawPath(p, path); // covers the old square frame inside the corners
-                using (var p = new Pen(Focused ? Theme.Text : Theme.Line)) g.DrawPath(p, path);
-            }
-        }
-    }
-
     // a caption word above an input; Rows lays the pair out as one cell
     private static Control Labelled(string caption, Control input)
     {

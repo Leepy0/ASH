@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
@@ -101,6 +102,58 @@ public sealed class InputBox : Panel
     }
 }
 
+/// <summary>A combo box that looks like the text boxes (<see cref="InputBox"/>, the palette's inputs): its own square frame and grey arrow button are painted over with
+/// the rounded line frame and a chevron, on screen (WM_PAINT) and in DrawToBitmap (WM_PRINT). An editable one has its text box moved to the vertical middle.</summary>
+public sealed class FramedCombo : ComboBox
+{
+    /// <summary>Frame colour while focused.</summary>
+    public Color FocusLine { get; set; } = Theme.Text;
+
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct ComboInfo { public int Size; public Rect Item, Button; public int ButtonState; public IntPtr Combo, Edit, List; }
+    [DllImport("user32.dll")] private static extern bool GetComboBoxInfo(IntPtr combo, ref ComboInfo info);
+    [DllImport("user32.dll")] private static extern bool MoveWindow(IntPtr h, int x, int y, int w, int height, bool repaint);
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        const int WM_PAINT = 0x000F, WM_PRINT = 0x0317;
+        if (m.Msg == WM_PAINT) using (var g = Graphics.FromHwnd(Handle)) Frame(g);
+        else if (m.Msg == WM_PRINT) using (var g = Graphics.FromHdc(m.WParam)) Frame(g);
+    }
+
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); CenterEdit(); }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); CenterEdit(); }
+
+    // Windows puts the edit box of an owner-drawn editable combo at the top of the item area: the typed or hint text then hugs the top edge
+    private void CenterEdit()
+    {
+        if (DropDownStyle != ComboBoxStyle.DropDown || !IsHandleCreated) return;
+        var info = new ComboInfo { Size = Marshal.SizeOf(typeof(ComboInfo)) };
+        if (!GetComboBoxInfo(Handle, ref info) || info.Edit == IntPtr.Zero) return;
+        int h = Font.Height, x = Theme.Px(8), w = info.Item.Right - x;
+        MoveWindow(info.Edit, x, (Height - h) / 2, Math.Max(0, w), h, true);
+    }
+
+    private void Frame(Graphics g)
+    {
+        int arrow = SystemInformation.VerticalScrollBarWidth + Theme.Px(4);
+        using (var b = new SolidBrush(Enabled ? Theme.Panel : Theme.Soft)) g.FillRectangle(b, Width - arrow - 1, 1, arrow, Height - 2);
+        Theme.Chevron(g, new Rectangle(Width - arrow - 1, 0, arrow - Theme.Px(4), Height), true);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var outside = new Region(ClientRectangle))
+        using (var path = Theme.Round(new Rectangle(0, 0, Width - 1, Height - 1), Theme.Corner))
+        {
+            outside.Exclude(path);
+            using (var b = new SolidBrush(Parent?.BackColor ?? Theme.Bg)) g.FillRegion(b, outside);
+            using (var p = new Pen(Enabled ? Theme.Panel : Theme.Soft, 2)) g.DrawPath(p, path); // covers the old square frame inside the corners
+            using (var p = new Pen(Focused || ContainsFocus ? FocusLine : Theme.Line)) g.DrawPath(p, path);
+        }
+    }
+}
+
 /// <summary>Factories shared by the dialogs: section title, combo box, bottom bar.</summary>
 public static class DialogUi
 {
@@ -121,9 +174,9 @@ public static class DialogUi
     /// <summary>Combo with the 32 px input height (owner-drawn so the height follows ItemHeight). <paramref name="cue"/> = faint text while nothing is chosen (editable only).</summary>
     public static ComboBox Combo(bool editable, string cue = "")
     {
-        var c = new ComboBox
+        var c = new FramedCombo
         {
-            DropDownStyle = editable ? ComboBoxStyle.DropDown : ComboBoxStyle.DropDownList, DrawMode = DrawMode.OwnerDrawFixed, FlatStyle = FlatStyle.Standard,
+            DropDownStyle = editable ? ComboBoxStyle.DropDown : ComboBoxStyle.DropDownList, DrawMode = DrawMode.OwnerDrawFixed, FlatStyle = FlatStyle.Flat, FocusLine = Theme.Accent,
             Font = Theme.Body, ItemHeight = Theme.Px(26), IntegralHeight = false, Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, 4, 0, 4),
             BackColor = Theme.Panel, ForeColor = Theme.Text,
         };

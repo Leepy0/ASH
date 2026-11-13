@@ -65,7 +65,7 @@ public sealed class SettingsDialog : Form
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(560, 770); // 96 dpi; the form scrolls, FitHeight below only keeps it on the screen
 
-        var values = SettingsFile.Lines(current).Select(l => l.Split(new[] { '	' }, 2)).ToDictionary(a => a[0], a => a[1]);
+        var values = SettingsFile.Lines(current).Select(l => l.Split(new[] { '\t' }, 2)).ToDictionary(a => a[0], a => a[1]);
         values[ServerKey] = serverUrl;
 
         // the table is as tall as its rows and a panel around it scrolls: a scrolling table gave its last row all the height left over (thousands of

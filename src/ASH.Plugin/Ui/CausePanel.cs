@@ -76,7 +76,11 @@ internal static class CausePanel
 /// <summary>Picks one finished job from the server's analyses (AGVCAUSE without a remembered job, or "작업 고르기").</summary>
 internal sealed class JobPickDialog : Form
 {
-    private readonly ListBox _list = new ListBox { Dock = DockStyle.Fill, Font = Theme.Base, IntegralHeight = false };
+    private readonly ListBox _list = new ListBox
+    {
+        Dock = DockStyle.Fill, Font = Theme.Body, IntegralHeight = false, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed,
+        ItemHeight = Theme.H(28, Theme.Body), BackColor = Theme.Panel, ForeColor = Theme.Text,
+    };
     public string JobId { get; private set; } = "";
 
     private sealed class Item
@@ -87,25 +91,52 @@ internal sealed class JobPickDialog : Form
 
     public JobPickDialog(IReadOnlyList<AnalysisSummary> analyses)
     {
-        Text = "ASH 원인 — 작업 고르기";
+        Text = "ASH 작업 고르기";
         Font = Theme.Base;
+        ForeColor = Theme.Text;
+        BackColor = Theme.Panel;
+        Theme.ScaleToDpi(this);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(460, 340);
+        ClientSize = new Size(460, 340); // 96 dpi
         MinimizeBox = MaximizeBox = false;
+        ShowInTaskbar = false;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         foreach (var a in analyses)
             foreach (var p in a.Plans)
                 foreach (var j in p.Jobs)
                     _list.Items.Add(new Item { Id = j.Id, Text = $"{a.Name} · {p.Name} v{j.Version}{(j.Selected ? " · 선정" : "")}  ({j.Id})" });
-        var ok = new Button { Text = "보기", DialogResult = DialogResult.OK, Dock = DockStyle.Right, Width = 80 };
-        var cancel = new Button { Text = "취소", DialogResult = DialogResult.Cancel, Dock = DockStyle.Right, Width = 80 };
-        var bar = new Panel { Dock = DockStyle.Bottom, Height = 36, Padding = new Padding(0, 4, 0, 0) };
-        bar.Controls.Add(cancel); bar.Controls.Add(ok);
-        Controls.Add(_list); Controls.Add(bar);
+        // 28 px rows like the palette lists: the chosen one on the soft face, the job id muted after the name
+        _list.DrawItem += (o, e) =>
+        {
+            if (e.Index < 0) return;
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            using (var b = new SolidBrush(sel ? Theme.Soft : Theme.Panel)) e.Graphics.FillRectangle(b, e.Bounds);
+            var text = _list.Items[e.Index].ToString();
+            int cut = text.LastIndexOf("  (", StringComparison.Ordinal);
+            var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+            var r = new Rectangle(e.Bounds.X + Theme.Px(12), e.Bounds.Y, e.Bounds.Width - Theme.Px(24), e.Bounds.Height);
+            var head = cut > 0 ? text.Substring(0, cut) : text;
+            TextRenderer.DrawText(e.Graphics, head, sel ? Theme.BodyBold : Theme.Body, r, Theme.Text, flags | TextFormatFlags.EndEllipsis);
+            if (cut > 0)
+            {
+                int w = TextRenderer.MeasureText(e.Graphics, head, sel ? Theme.BodyBold : Theme.Body, Size.Empty, flags).Width + Theme.Px(8);
+                TextRenderer.DrawText(e.Graphics, text.Substring(cut + 2), Theme.Body, new Rectangle(r.X + w, r.Y, Math.Max(0, r.Width - w), r.Height), Theme.Muted, flags | TextFormatFlags.EndEllipsis);
+            }
+            using var line = new Pen(Theme.Soft);
+            e.Graphics.DrawLine(line, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+        };
+        var frame = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Panel, Padding = new Padding(24, 16, 24, 16) };
+        var box = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Panel, Padding = new Padding(1) };
+        box.Paint += (o, e) => { using var p = new Pen(Theme.Line); e.Graphics.DrawRectangle(p, 0, 0, box.Width - 1, box.Height - 1); };
+        box.Controls.Add(_list);
+        frame.Controls.Add(box);
+        var cancel = new DialogButton("취소", false) { DialogResult = DialogResult.Cancel };
+        var ok = new DialogButton("보기", true) { DialogResult = DialogResult.OK };
+        Controls.Add(frame); // Fill first, then the bottom bar docks before it
+        Controls.Add(DialogUi.Bar(null, cancel, ok));
         AcceptButton = ok; CancelButton = cancel;
         if (_list.Items.Count > 0) _list.SelectedIndex = 0;
         _list.DoubleClick += (o, e) => { if (_list.SelectedItem != null) DialogResult = DialogResult.OK; };
-        Theme.ScaleToDpi(this);
     }
 
     public bool HasJobs => _list.Items.Count > 0;

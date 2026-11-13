@@ -91,7 +91,7 @@ public sealed class CpEditCommands
             var plan = CpRenumber.Plan(layout, type == "All" ? null : new[] { type }, start);
             var changed = plan.Where(r => r.Changed).ToList();
             if (changed.Count == 0) { ed.WriteMessage($"\nCP {plan.Count}개 모두 이미 순서대로입니다."); PathCommands.FinalStatus = "AGVCPRENUM: 바뀐 이름 없음"; return false; }
-            if (!Ui.ConfirmDialog.Ask("번호 다시 매기기", $"{(type == "All" ? "모든" : type)} CP {plan.Count}개", $"{changed.Count}개 이름 변경 (엑셀 수정 필요)", "Ctrl+Z")) { PathCommands.FinalStatus = "AGVCPRENUM: 취소"; return false; }
+            if (!Ui.ConfirmDialog.Ask("번호 다시 매기기", $"{(type == "All" ? "모든" : CpTypes.Korean(type))} CP {plan.Count}개", $"{changed.Count}개 이름 변경 (엑셀 수정 필요)", "Ctrl+Z")) { PathCommands.FinalStatus = "AGVCPRENUM: 취소"; return false; }
             foreach (var r in changed) DrawingWriter.SetAttribute(tr, DrawingWriter.FromHandle(db, r.Cp.Id), "NAME", r.NewName);
             ed.WriteMessage($"\nCP {plan.Count}개 중 {changed.Count}개 이름 변경.");
             Report(ed, changed);

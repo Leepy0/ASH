@@ -36,7 +36,7 @@ public sealed class CpEditDialog : Form
         ClientSize = new Size(400, 300); // 96 dpi; FitHeight below keeps it on the screen
 
         _group = new InputBox { Text = sharedGroup ?? "", Anchor = AnchorStyles.Left | AnchorStyles.Right };
-        _cap = new InputBox { Text = sharedCap == null ? "" : CpTypes.FormatCap(sharedCap.Value), Width = 120, Anchor = AnchorStyles.Left };
+        _cap = new InputBox { Text = sharedCap == null ? "" : sharedCap.Value == CpTypes.Infinity ? "무제한" : CpTypes.FormatCap(sharedCap.Value), Width = 120, Anchor = AnchorStyles.Left };
         _type = DialogUi.Combo(false);
         _type.Width = 160; _type.Anchor = AnchorStyles.Left;
         _type.Items.AddRange(CpTypes.All.Select(t => (object)CpTypes.Korean(t)).ToArray());
@@ -46,8 +46,8 @@ public sealed class CpEditDialog : Form
         _useType = Tick("종류");
         _rename = new CheckBox { Text = "이름 다시 매기기", Font = Theme.Body, AutoSize = true, Enabled = false, Margin = new Padding(2, 8, 0, 0) };
         _tip.SetToolTip(_rename, "새 접두어로. 이전→새 이름 표를 명령줄·클립보드로 보냅니다(엑셀은 직접 수정)");
-        _tip.SetToolTip(_cap, "숫자 또는 INF(무제한)");
-        _tip.SetToolTip(_cap.Inner, "숫자 또는 INF(무제한)");
+        _tip.SetToolTip(_cap, "숫자 또는 무제한");
+        _tip.SetToolTip(_cap.Inner, "숫자 또는 무제한");
         _useType.CheckedChanged += (o, e) => _rename.Enabled = _useType.Checked;
         _group.TextChanged += (o, e) => _useGroup.Checked = true;
         _cap.TextChanged += (o, e) => _useCap.Checked = true;
@@ -82,7 +82,7 @@ public sealed class CpEditDialog : Form
         string? err = null;
         if (!_useGroup.Checked && !_useCap.Checked && !_useType.Checked) err = "바꿀 항목을 체크하세요.";
         else if (_useGroup.Checked && _group.Text.Trim().Length > 0 && !LayoutChecker.IsValidName(_group.Text.Trim())) err = "그룹 이름에 공백·예약어·'?'로 시작하는 이름은 쓸 수 없습니다.";
-        else if (_useCap.Checked && !CpTypes.TryParseCap(_cap.Text, out _)) err = "수용 대수는 숫자 또는 INF(무제한)입니다.";
+        else if (_useCap.Checked && !CpTypes.TryParseCap(_cap.Text, out _)) err = "수용 대수는 숫자 또는 무제한입니다.";
         if (err == null) return true;
         MessageBox.Show(this, err, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return false;
