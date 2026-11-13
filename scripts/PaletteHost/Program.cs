@@ -1,15 +1,17 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
 
-// Usage: PaletteHost.exe <out.png> [step 1..7 | 3D] [width] [--list 0..4] [--sample] [--settings] [--send [--old]].Constructing the palette touches no ZWCAD type, so no ZWCAD dlls are needed.
+// Usage: PaletteHost.exe <out.png> [step 1..7 | 3D] [width] [--list 0..4] [--find text] [--sample] [--settings] [--send [--old]], or <out.txt> --ribbon. Constructing the palette touches no ZWCAD type, so no ZWCAD dlls are needed.
 static class Program
 {
     [STAThread]
     static int Main(string[] args)
     {
         Application.EnableVisualStyles();
+        if (Array.IndexOf(args, "--ribbon") >= 0) return Ribbon(args[0]);
         int step = args.Length > 1 ? (args[1].Equals("3D", StringComparison.OrdinalIgnoreCase) ? ASH.Plugin.Ui.CommandTable.Step3D : int.Parse(args[1])) : 1;
         int width = args.Length > 2 ? int.Parse(args[2]) : 280;
         if (Array.IndexOf(args, "--settings") >= 0) // the settings dialog instead of the palette (default values, sample server address)
@@ -69,6 +71,8 @@ static class Program
             {
                 c.ShowStep(step);
                 c.ShowList(openList, fill: false); // after Sample: a check result opens the problem list by itself
+                int fi = Array.IndexOf(args, "--find"); // typed into the first text box on screen (the finder's, with a step that has none)
+                if (fi >= 0) Boxes(c).First(t => t.Visible).Text = args[fi + 1];
                 Application.DoEvents();
                 using var bmp = new Bitmap(c.Width, c.Height);
                 c.DrawToBitmap(bmp, new Rectangle(0, 0, c.Width, c.Height));
@@ -96,6 +100,30 @@ static class Program
         new("0", "", true), new("A-GRID", "", false), new("A-WALL", "", true), new("A-COLUMN", "", true), new("OLD_LAYOUT", "동결", false),
         new("XREF-BASE|A-WALL", "", true), new("공정_라인", "", true), new("설비_로봇", "", true), new("통로", "", true), new("표제란", "꺼짐", false),
     };
+
+    // the ribbon plan as text, and each step's buttons in the plan against the palette's: same names, same order (exit 1 and the differences otherwise)
+    static int Ribbon(string outPath)
+    {
+        var plan = ASH.Plugin.Ui.RibbonPlan.Build();
+        var lines = new System.Collections.Generic.List<string> { ASH.Plugin.Ui.RibbonPlan.Describe(plan) };
+        var palette = new ASH.Plugin.Ui.AgvPaletteControl();
+        var body = palette.Controls.OfType<Panel>().First(p => p.AutoScroll);
+        var kinds = ASH.Core.Traffic.CpTypes.PaletteOrder.Select(ASH.Core.Traffic.CpTypes.Korean).ToList();
+        bool same = true;
+        for (int step = 1; step <= ASH.Plugin.Ui.CommandTable.Step3D; step++)
+        {
+            var shown = body.Controls[step - 1].Controls.OfType<ASH.Plugin.Ui.FlatButton>().Select(b => b.Text).Where(t => t.Length > 0 && !kinds.Contains(t)).ToList();
+            var ribbon = plan[step - 1].Entries.Select(e => e.Text).ToList();
+            bool ok = shown.SequenceEqual(ribbon);
+            same &= ok;
+            lines.Add($"{(ok ? "같음" : "다름")} {plan[step - 1].Title}: 팔레트 [{string.Join(", ", shown)}] / 리본 [{string.Join(", ", ribbon)}]");
+        }
+        System.IO.File.WriteAllLines(outPath, lines);
+        return same ? 0 : 1;
+    }
+
+    static System.Collections.Generic.IEnumerable<TextBox> Boxes(Control c) =>
+        c.Controls.Cast<Control>().SelectMany(x => x is TextBox t ? new[] { t } : Boxes(x));
 
     static void Invoke(string type, string field, params object[] a)
     {
