@@ -52,7 +52,7 @@ public sealed class AgvPalette
         {
             // a command waiting for input would take the command name as its answer
             var running = Application.GetSystemVariable("CMDNAMES") as string;
-            if (!string.IsNullOrEmpty(running)) { PluginLog.Write("send " + cmd + ": blocked by running command " + running); doc.Editor.WriteMessage("\n실행 중인 명령을 먼저 끝내세요."); return false; }
+            if (!string.IsNullOrEmpty(running)) { PluginLog.Write("send " + cmd + ": blocked by running command " + running); doc.Editor.WriteMessage("\n실행 중인 명령을 먼저 끝내세요."); PaletteStatus.Busy?.Invoke(); return false; }
             doc.SendStringToExecute(cmd + " ", true, false, true);
             PluginLog.Write("sent " + cmd);
             return true;

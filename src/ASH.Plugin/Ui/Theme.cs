@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
 using ASH.Core.Layout;
@@ -12,14 +13,46 @@ namespace ASH.Plugin.Ui;
 /// <summary>Flat palette look: colours, fonts and control factories. Touches no ZWCAD type until a button is clicked.</summary>
 public static class Theme
 {
-    public static readonly Color Accent = ColorTranslator.FromHtml("#2F6FED");
+    // design 2026-11-13 §4: the 14 colours
     public static readonly Color Bg = ColorTranslator.FromHtml("#F7F8FA");
-    public static readonly Color Panel = Color.White;
+    public static readonly Color Panel = ColorTranslator.FromHtml("#FFFFFF");
+    public static readonly Color Line = ColorTranslator.FromHtml("#D9DDE3");
+    public static readonly Color Soft = ColorTranslator.FromHtml("#EEF0F3");
     public static readonly Color Text = ColorTranslator.FromHtml("#1F2328");
     public static readonly Color Muted = ColorTranslator.FromHtml("#6B7280");
+    public static readonly Color Icon = ColorTranslator.FromHtml("#4B5563");
+    public static readonly Color Accent = ColorTranslator.FromHtml("#2F6FED");
+    public static readonly Color Ok = ColorTranslator.FromHtml("#1E7B34");
+    /// <summary>Warning text (cause findings in the problem list).</summary>
+    public static readonly Color Warning = ColorTranslator.FromHtml("#8A5A00");
+    /// <summary>Error text (problem list).</summary>
+    public static readonly Color Error = ColorTranslator.FromHtml("#B42318");
+    public static readonly Color OkBg = ColorTranslator.FromHtml("#E6F4EA");
+    public static readonly Color WarningBg = ColorTranslator.FromHtml("#FFF4D6");
+    public static readonly Color ErrorBg = ColorTranslator.FromHtml("#FDECEA");
+
     public static readonly Color Hover = ColorTranslator.FromHtml("#E8EEFB");
     public static readonly Font Base = new Font("Segoe UI", 9.5f);
     public static readonly Font Small = new Font("Segoe UI", 8.25f, FontStyle.Bold);
+
+    // §4 type sizes, 96 dpi pixels as points (px x 0.75) so Windows scaling enlarges them like any other text
+    public static readonly Font Title = new Font("Segoe UI", 11.25f, FontStyle.Bold);   // 15 bold
+    public static readonly Font Strong = new Font("Segoe UI", 9.75f, FontStyle.Bold);   // 13 bold
+    public static readonly Font Button = new Font("Segoe UI", 9.75f);                   // 13
+    public static readonly Font Body = new Font("Segoe UI", 9f);                        // 12
+    public static readonly Font BodyBold = new Font("Segoe UI", 9f, FontStyle.Bold);
+    public static readonly Font Note = new Font("Segoe UI", 8.25f);                     // 11
+    // status marks (error = circled X, warning = triangle, rejected = circled slash, left = dotted circle) until the icon set has them
+    public static readonly Font Symbol = new Font("Segoe UI Symbol", 9f);
+
+    /// <summary>Screen pixels per 96-dpi pixel, from the font's own height: the palette does not AutoScale, so every size goes through <see cref="Px"/>.</summary>
+    public static readonly float K = Math.Max(1f, Body.GetHeight() / Body.GetHeight(96f));
+    public static int Px(int px96) => (int)Math.Round(px96 * K);
+
+    /// <summary>§4 height token, never shorter than <paramref name="font"/>'s text with 4 px above and below (the CP grid's measured-row rule).</summary>
+    public static int H(int px96, Font font) => Math.Max(Px(px96), TextRenderer.MeasureText("가Ag", font).Height + Px(8));
+
+    public static int Corner => Px(6);
 
     /// <summary>36 px flat button, 20 px glyph left of the text. Empty cmd = caller wires Click itself.</summary>
     public static Button Make(string text, GlyphKind glyph, string cmd)
@@ -39,11 +72,79 @@ public static class Theme
         return b;
     }
 
-    /// <summary>Error text (problem list).</summary>
-    public static readonly Color Error = Color.FromArgb(220, 38, 38);
+    // ---- palette factories (design 2026-11-13 §2, §4) ----
 
-    /// <summary>Warning text (cause findings in the problem list).</summary>
-    public static readonly Color Warning = Color.FromArgb(180, 83, 9);
+    /// <summary>The step's one blue button: 36 high, 13 bold, white glyph.</summary>
+    public static FlatButton Primary(string text, GlyphKind glyph) => new FlatButton(FlatKind.Primary, text, glyph) { Height = H(36, Strong) };
+
+    /// <summary>Secondary button: white face, line border, grey glyph.</summary>
+    public static FlatButton Normal(string text, GlyphKind? glyph) => new FlatButton(FlatKind.Normal, text, glyph) { Height = H(36, Button) };
+
+    /// <summary>Menu button: soft face and a chevron; a click opens <paramref name="menu"/> under it.</summary>
+    public static FlatButton MenuButton(string text, GlyphKind glyph, ContextMenuStrip menu)
+    {
+        var b = new FlatButton(FlatKind.Menu, text, glyph) { Height = H(36, Button) };
+        b.Click += (o, e) => menu.Show(b, new Point(0, b.Height));
+        return b;
+    }
+
+    /// <summary>CP type / view mode cell: 32 high, 12; <see cref="FlatButton.Selected"/> = thick border, bold text and a check.</summary>
+    public static FlatButton KindCell(string text, GlyphKind? glyph) => new FlatButton(FlatKind.Kind, text, glyph) { Height = H(32, Body) };
+
+    /// <summary>The "남은 일" line: soft face, dotted-circle mark, 28 high, a chevron.</summary>
+    public static FlatButton TodoRow() => new FlatButton(FlatKind.Todo, "", null) { Height = H(28, Body) };
+
+    /// <summary>Popup menu in the palette's look; items are added by the caller.</summary>
+    public static ContextMenuStrip Menu() => new ContextMenuStrip { Font = Body, ShowImageMargin = true, BackColor = Panel, ForeColor = Text, Renderer = new ToolStripProfessionalRenderer(new MenuColors()) };
+
+    public static Label Words(string text, Font font, Color color) => new Label { Text = text, Font = font, ForeColor = color, AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Height = TextRenderer.MeasureText("가Ag", font).Height + Px(4) };
+
+    /// <summary>Validation chip state: null = not counted since the drawing was opened.</summary>
+    public static (string Mark, string Text, Color Fore, Color Back) Chip(int? errors, int warnings) =>
+        errors == null ? ("—", "미검증", Muted, Panel)
+        : errors > 0 ? ("⊗", $"오류 {errors}", Error, ErrorBg)
+        : warnings > 0 ? ("⚠", $"경고 {warnings}", Warning, WarningBg)
+        : ("✓", "문제 없음", Ok, OkBg);
+
+    /// <summary>A small chevron in the icon colour, centred in <paramref name="r"/>: down (menu) or right (a line that goes somewhere).</summary>
+    public static void Chevron(Graphics g, Rectangle r, bool down)
+    {
+        float s = Px(4), cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+        var pts = down ? new[] { new PointF(cx - s, cy - s / 2), new PointF(cx, cy + s / 2), new PointF(cx + s, cy - s / 2) }
+                       : new[] { new PointF(cx - s / 2, cy - s), new PointF(cx + s / 2, cy), new PointF(cx - s / 2, cy + s) };
+        var mode = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var p = new Pen(Icon, Math.Max(1f, K * 1.5f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawLines(p, pts);
+        g.SmoothingMode = mode;
+    }
+
+    public static GraphicsPath Round(Rectangle r, int radius)
+    {
+        var p = new GraphicsPath();
+        int d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+        if (d <= 1) { p.AddRectangle(r); return p; }
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
+
+    private sealed class MenuColors : ProfessionalColorTable
+    {
+        public override Color MenuItemSelected => Soft;
+        public override Color MenuItemBorder => Soft;
+        public override Color MenuBorder => Line;
+        public override Color ToolStripDropDownBackground => Panel;
+        public override Color ImageMarginGradientBegin => Panel;
+        public override Color ImageMarginGradientMiddle => Panel;
+        public override Color ImageMarginGradientEnd => Panel;
+        public override Color SeparatorDark => Line;
+        public override Color SeparatorLight => Panel;
+        public override Color CheckBackground => Soft;
+        public override Color CheckSelectedBackground => Soft;
+    }
 
     // this PC's layer colour changes (ash.user.tsv), read once; ReloadLayerColors re-reads them after the colour dialog
     private static IReadOnlyDictionary<string, short> _layerColors = LoadLayerColors();
@@ -105,4 +206,95 @@ public static class Theme
 
     public static Label Caption(string text) =>
         new Label { Text = text, Font = Base, ForeColor = Muted, AutoSize = true, Margin = new Padding(2, 6, 0, 2) };
+}
+
+public enum FlatKind { Primary, Normal, Menu, Kind, Todo }
+
+/// <summary>One owner-drawn palette button (rounded face, glyph, text, optional chevron or check). Keyboard: Space/Enter click it.</summary>
+public sealed class FlatButton : Control
+{
+    private readonly FlatKind _kind;
+    private readonly Bitmap? _glyph;
+    private bool _hot, _selected;
+
+    public FlatButton(FlatKind kind, string text, GlyphKind? glyph)
+    {
+        _kind = kind;
+        Text = text;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+        TabStop = true;
+        Cursor = Cursors.Hand;
+        Font = kind == FlatKind.Primary ? Theme.Strong : kind == FlatKind.Kind || kind == FlatKind.Todo ? Theme.Body : Theme.Button;
+        if (glyph is GlyphKind g) _glyph = Glyphs.Draw(g, Theme.Px(kind == FlatKind.Kind ? 16 : 20), kind == FlatKind.Primary ? Color.White : Theme.Icon);
+        AccessibleRole = AccessibleRole.PushButton;
+    }
+
+    /// <summary>Kind cells: the chosen one.</summary>
+    public bool Selected { get => _selected; set { _selected = value; Invalidate(); } }
+
+    protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); AccessibleName = Text; Invalidate(); }
+    protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) OnClick(EventArgs.Empty);
+        base.OnKeyUp(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent?.BackColor ?? Theme.Bg);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Color face = _kind switch
+        {
+            FlatKind.Primary => _hot ? ControlPaint.Dark(Theme.Accent, 0.1f) : Theme.Accent,
+            FlatKind.Menu or FlatKind.Todo => _hot ? ControlPaint.Dark(Theme.Soft, 0.03f) : Theme.Soft,
+            _ => _hot ? Theme.Soft : Theme.Panel,
+        };
+        Color border = _kind == FlatKind.Primary ? face : _kind == FlatKind.Todo ? face : _selected ? Theme.Text : Theme.Line;
+        int bw = _selected ? Theme.Px(2) : 1;
+        var r = new Rectangle(bw / 2, bw / 2, Width - bw, Height - bw);
+        using (var path = Theme.Round(r, Theme.Corner))
+        {
+            using (var b = new SolidBrush(face)) g.FillPath(b, path);
+            using (var p = new Pen(border, bw)) g.DrawPath(p, path);
+        }
+        if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(ClientRectangle, -Theme.Px(3), -Theme.Px(3)));
+
+        int pad = Theme.Px(8), x = pad;
+        var fore = _kind == FlatKind.Primary ? Color.White : Theme.Text;
+        if (_kind == FlatKind.Todo)
+        {
+            var m = new Rectangle(x, 0, Theme.Px(16), Height);
+            TextRenderer.DrawText(g, "◌", Theme.Symbol, m, Theme.Icon, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            x += m.Width + pad;
+        }
+        int glyphX = x;
+        if (_glyph != null) x += _glyph.Width + pad;
+        // chevron (menu, todo) or check (selected kind cell) on the right
+        int tailW = 0;
+        if (_kind == FlatKind.Menu || _kind == FlatKind.Todo || _selected)
+        {
+            tailW = Theme.Px(16);
+            var t = new Rectangle(Width - pad - tailW, 0, tailW, Height);
+            if (_selected) TextRenderer.DrawText(g, "✓", Theme.Symbol, t, Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            else Theme.Chevron(g, t, _kind == FlatKind.Menu);
+            tailW += pad;
+        }
+        var font = _selected ? (_kind == FlatKind.Kind ? Theme.BodyBold : Theme.Strong) : Font;
+        // a narrow palette: the glyph gives its room to the words rather than cut them
+        if (_glyph != null && x + TextRenderer.MeasureText(g, Text, font, Size.Empty, TextFormatFlags.NoPadding).Width > Width - pad - tailW) x -= _glyph.Width + pad;
+        if (_glyph != null && x > glyphX) g.DrawImage(_glyph, glyphX, (Height - _glyph.Height) / 2, _glyph.Width, _glyph.Height);
+        TextRenderer.DrawText(g, Text, font, new Rectangle(x, 0, Math.Max(0, Width - x - pad - tailW), Height), fore,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _glyph?.Dispose();
+        base.Dispose(disposing);
+    }
 }

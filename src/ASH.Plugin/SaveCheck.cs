@@ -84,14 +84,14 @@ internal static class SaveCheck
                 var (errors, warnings) = CheckCommands.Count(layout);
                 PaletteStatus.Set(errors + warnings == 0 ? "검증: 문제 없음" : $"검증: 오류 {errors} · 경고 {warnings} (AGVCHECK)");
                 // the palette shows the active drawing; a save of another one (save all) leaves it alone
-                if (Application.DocumentManager.MdiActiveDocument?.Database == db) NextStepsPanel.Update(file, layout, errors);
+                if (Application.DocumentManager.MdiActiveDocument?.Database == db) NextStepsPanel.Update(file, layout, true, (errors, warnings));
             }
         }
         finally { DrawingUnits.PerMeter = before; }
     }
 
     // A drawing nobody used ASH in has no AGV_ layer (InitCommands creates them on the first ASH command): no reading of its objects
-    private static bool HasAshLayers(Database db, Transaction tr)
+    internal static bool HasAshLayers(Database db, Transaction tr)
     {
         foreach (ObjectId id in (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead))
             if (((LayerTableRecord)tr.GetObject(id, OpenMode.ForRead)).Name.StartsWith("AGV_", StringComparison.OrdinalIgnoreCase)) return true;

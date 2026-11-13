@@ -69,10 +69,11 @@ public sealed class CheckCommands
     {
         var cause = CauseRows(ed, layout);
         ed.WriteMessage($"\n검사 결과 {findings.Count + cause.Count}건");
-        Ui.PaletteStatus.SetCheck(findings.Count + cause.Count);
-        // only problems exist in this list
+        int errors = findings.Count(f => ModelCommands.Blocking.Contains(f.Code));
+        Ui.PaletteStatus.SetCheck(errors, findings.Count - errors + cause.Count);
+        // only problems exist in this list; what does not block a model is a warning, as in the count
         Ui.PaletteStatus.SetFindings(findings.Select(f => new Ui.FindingRow(FindingText.Label(f.Code), f.EntityId ?? "", f.Message,
-            f.Where.X, f.Where.Y, !(f.Where.X == 0 && f.Where.Y == 0))).Concat(cause).ToList());
+            f.Where.X, f.Where.Y, !(f.Where.X == 0 && f.Where.Y == 0), !ModelCommands.Blocking.Contains(f.Code))).Concat(cause).ToList());
     }
 
     /// <summary>The check without a word: findings that block a model (ModelCommands.Blocking) and the others. Uses DrawingUnits.PerMeter like Report.</summary>

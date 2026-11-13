@@ -9,7 +9,10 @@ namespace ASH.Plugin.Ui;
 public static class PaletteStatus
 {
     internal static Action<string>? Line;
-    internal static Action<int>? Check;
+    /// <summary>The check's errors and warnings (validation chip).</summary>
+    internal static Action<int, int>? Check;
+    /// <summary>A palette or ribbon click was refused: another command waits for input.</summary>
+    internal static Action? Busy;
 
     internal static Action<IReadOnlyList<FindingRow>>? Findings;
     internal static Action<IReadOnlyList<FoundObject>>? Objects;
@@ -37,5 +40,12 @@ public static class PaletteStatus
     }
 
     public static void Set(string text) => Line?.Invoke(_hidden + text);
-    public static void SetCheck(int findings) => Check?.Invoke(findings);
+    public static void SetCheck(int errors, int warnings = 0)
+    {
+        Check?.Invoke(errors, warnings);
+        NextStepsPanel.Recheck(errors, warnings);
+    }
+
+    /// <summary>True once the finder showed its list, so the idle refresh after a command fills it again.</summary>
+    internal static bool WantsObjects;
 }

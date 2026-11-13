@@ -721,7 +721,7 @@ public sealed class PathCommands
                 bool changed;
                 using (PluginLog.Time(cmd + " 본문")) changed = body(doc.Database, tr);
                 using (PluginLog.Time(cmd + " 그룹 목록")) RefreshCpGroups(doc.Database, tr);
-                QueueNextSteps(changed);
+                QueueNextSteps(changed || cmd == "AGVEXCEL" || cmd == "AGVMODEL"); // these two write input.xlsx / the model beside the drawing
                 if (!changed) { Ui.PaletteStatus.Set(FinalStatus ?? $"{cmd}: 변경 없음"); FinalStatus = null; return; }
                 if (refreshArrows)
                     using (PluginLog.Time(cmd + " 화살표"))
@@ -775,24 +775,36 @@ public sealed class PathCommands
         Application.Idle += NextStepsOnIdle;
     }
 
+    /// <summary>The same idle read whether or not the drawing changed: step 5 opened, or a command wrote a file beside the drawing (settings, input.xlsx, model, job).</summary>
+    internal static void RecountNextSteps()
+    {
+        _nextFilled = false;
+        QueueNextSteps(false);
+    }
+
     private static void NextStepsOnIdle(object sender, EventArgs e)
     {
         Application.Idle -= NextStepsOnIdle;
         _nextQueued = false;
         var doc = Application.DocumentManager.MdiActiveDocument;
         if (doc == null || !Ui.NextStepsPanel.Wanted) return;
+        var before = DrawingUnits.PerMeter;
         try
         {
+            DrawingUnits.PerMeter = UnitScale.FromSettings(ExportCommands.SavedSettings()); // the check's CP offset limit and the finder's lengths are in metres
             using (PluginLog.Time("다음 할 일"))
             using (doc.LockDocument())
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
-                Ui.NextStepsPanel.Update(doc.Name, DrawingReader.Read(doc.Database, tr));
+                var layout = DrawingReader.Read(doc.Database, tr);
+                Ui.NextStepsPanel.Update(doc.Name, layout, SaveCheck.HasAshLayers(doc.Database, tr));
+                if (Ui.PaletteStatus.WantsObjects) Ui.PaletteStatus.SetObjects(ObjectIndex.Build(layout, DrawingUnits.PerMeter));
                 tr.Commit();
             }
             _nextFilled = true;
         }
         catch (System.Exception ex) { PluginLog.Write("다음 할 일 목록", ex); } // never fails anything: the list just stays as it was
+        finally { DrawingUnits.PerMeter = before; }
     }
 
     /// <summary>Paths that were already selected when the command started (PICKFIRST). The selection is cleared so it does not linger.</summary>
