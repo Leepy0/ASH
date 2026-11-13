@@ -4,7 +4,7 @@ using System.Linq;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
 
-// Usage: PaletteHost.exe <out.png> [step 1..7 | 3D] [width] [--list 0..4] [--find text] [--sample] [--settings] [--send [--old]], or <out.txt> --ribbon. Constructing the palette touches no ZWCAD type, so no ZWCAD dlls are needed.
+// Usage: PaletteHost.exe <out.png> [step 1..7 | 3D] [width] [--list 0..4] [--find text] [--sample] [--noinput] [--settings] [--send [--old]], or <out.txt> --ribbon. Constructing the palette touches no ZWCAD type, so no ZWCAD dlls are needed.
 static class Program
 {
     [STAThread]
@@ -65,6 +65,7 @@ static class Program
         var c = new ASH.Plugin.Ui.AgvPaletteControl { Dock = DockStyle.Fill };
         f.Controls.Add(c);
         if (Array.IndexOf(args, "--sample") >= 0) Sample();
+        if (Array.IndexOf(args, "--noinput") >= 0) { Invoke("RouteRequest", "Materials", new object?[] { null }); ASH.Plugin.Ui.PaletteStatus.Set("AGVROUTE: 입력 파일 없음"); } // a drawing folder without input.xlsx
         f.Shown += (s, e) =>
         {
             try
@@ -118,14 +119,60 @@ static class Program
             same &= ok;
             lines.Add($"{(ok ? "같음" : "다름")} {plan[step - 1].Title}: 팔레트 [{string.Join(", ", shown)}] / 리본 [{string.Join(", ", ribbon)}]");
         }
+
+        // every table command is a real command, and the commands without a button are only the allowed ones
+        var commands = Commands();
+        var table = ASH.Plugin.Ui.CommandTable.All.Where(c => c.Cmd.Length > 0).Select(c => c.Cmd.Split(' ')[0]).Distinct().ToList();
+        var allowed = new[] { "AGVCPVIEW", "AGVFIND", "AGVROUTE", "AGVEXPORT", "AGVGOTO", "AGVCAUSEGO", "AGVLITESTAT", "AGVSUPPLY" };
+        var unknown = table.Except(commands).ToList();
+        var unlisted = commands.Except(table).Except(allowed).ToList();
+        same &= unknown.Count == 0 && unlisted.Count == 0;
+        lines.Add($"{(unknown.Count == 0 ? "같음" : "다름")} 표의 명령이 실제 명령: 없는 것 [{string.Join(", ", unknown)}] (명령 {commands.Count}개)");
+        lines.Add($"{(unlisted.Count == 0 ? "같음" : "다름")} 표 밖 명령은 허용 목록뿐: 그 밖 [{string.Join(", ", unlisted)}]");
+
+        // the status line's words (T7): command names become their Korean names
+        var words = typeof(ASH.Plugin.Ui.PaletteStatus).GetMethod("Words", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var (raw, want) in new[]
+        {
+            ("AGVROUTE: 입력 파일 없음", "루트: 입력 파일 없음"), ("AGVINIT 완료: 새 항목 3개", "양식 초기화 완료: 새 항목 3개"),
+            ("검증: 오류 1 · 경고 2 (AGVCHECK)", "검증: 오류 1 · 경고 2"), ("서버 주소가 없습니다. AGVSERVER로 설정하세요.", "서버 주소가 없습니다. '서버 설정'으로 설정하세요."),
+            ("먼저 모델 생성(AGVMODEL)을 실행하세요.", "먼저 모델 생성을 실행하세요."), ("먼저 AGVEXCEL로 양식을", "먼저 '엑셀 양식'으로 양식을"),
+        })
+        {
+            var got = (string)words.Invoke(null, new object[] { raw })!;
+            same &= got == want;
+            lines.Add($"{(got == want ? "같음" : "다름")} 상태 줄 \"{raw}\" → \"{got}\"");
+        }
         System.IO.File.WriteAllLines(outPath, lines);
         return same ? 0 : 1;
+    }
+
+    // CommandMethod names in ASH.Plugin, read without running ZWCAD: reflection-only, its references from the ZWCAD NuGet package
+    static System.Collections.Generic.List<string> Commands()
+    {
+        var plugin = typeof(ASH.Plugin.Ui.CommandTable).Assembly.Location;
+        var zw = System.IO.Path.Combine(Environment.GetEnvironmentVariable("USERPROFILE")!, @".nuget\packages\zwcad.netapi\20.26.0\lib\net47");
+        AppDomain.CurrentDomain.ReflectionOnlyAssemblyResolve += (s, e) =>
+        {
+            var name = new System.Reflection.AssemblyName(e.Name).Name + ".dll";
+            foreach (var dir in new[] { System.IO.Path.GetDirectoryName(plugin)!, zw })
+                if (System.IO.File.Exists(System.IO.Path.Combine(dir, name))) return System.Reflection.Assembly.ReflectionOnlyLoadFrom(System.IO.Path.Combine(dir, name));
+            return System.Reflection.Assembly.ReflectionOnlyLoad(e.Name);
+        };
+        var asm = System.Reflection.Assembly.ReflectionOnlyLoadFrom(plugin);
+        Type[] types;
+        try { types = asm.GetTypes(); }
+        catch (System.Reflection.ReflectionTypeLoadException ex) { types = ex.Types.Where(t => t != null).ToArray()!; }
+        return types.SelectMany(t => t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly))
+            .SelectMany(m => m.GetCustomAttributesData())
+            .Where(a => a.AttributeType.Name == "CommandMethodAttribute" && a.ConstructorArguments.Count > 0)
+            .Select(a => (string)a.ConstructorArguments[0].Value).Distinct().OrderBy(n => n).ToList();
     }
 
     static System.Collections.Generic.IEnumerable<TextBox> Boxes(Control c) =>
         c.Controls.Cast<Control>().SelectMany(x => x is TextBox t ? new[] { t } : Boxes(x));
 
-    static void Invoke(string type, string field, params object[] a)
+    static void Invoke(string type, string field, params object?[] a)
     {
         var t = typeof(ASH.Plugin.Ui.PaletteStatus).Assembly.GetType("ASH.Plugin.Ui." + type)!;
         var d = (Delegate?)t.GetField(field, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!.GetValue(null);
