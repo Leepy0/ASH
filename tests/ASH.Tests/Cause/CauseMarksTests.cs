@@ -94,4 +94,22 @@ public class CauseMarksTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact] public void Send_Time_Is_The_Second_Line_And_A_Picked_Job_Keeps_It()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ash-job-" + System.Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+        try
+        {
+            var at = new System.DateTime(2026, 11, 13, 9, 30, 0, System.DateTimeKind.Utc);
+            SendChoice.SaveJob(dir, "job-1", at);
+            Assert.Equal("job-1", SendChoice.LoadJob(dir));     // reading takes the first line only
+            Assert.Equal(at, SendChoice.LoadJobSentAt(dir));
+            SendChoice.SaveJob(dir, "job-2");                    // 작업 고르기: no send, the time stays
+            Assert.Equal("job-2", SendChoice.LoadJob(dir));
+            Assert.Equal(at, SendChoice.LoadJobSentAt(dir));
+            File.WriteAllText(Path.Combine(dir, SendChoice.JobFileName), "job-3");   // a file from before the second line
+            Assert.Null(SendChoice.LoadJobSentAt(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

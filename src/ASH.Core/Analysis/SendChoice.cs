@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using ASH.Core.Runner;
@@ -16,13 +17,28 @@ public sealed record SendChoice
     public string AnalysisName { get; init; } = "";
     public string PlanName { get; init; } = "";
 
-    /// <summary>The job the drawing was last sent as (AGVSEND / AGVRESULTUP), one id in &lt;drawing folder&gt;\ash.job.txt, for AGVCAUSE.</summary>
+    /// <summary>The job the drawing was last sent as (AGVSEND / AGVRESULTUP), one id in &lt;drawing folder&gt;\ash.job.txt, for AGVCAUSE.
+    /// Second line: when it was sent (round-trip time). A null <paramref name="sentAt"/> (a job picked, not sent) keeps the second line there is.</summary>
     public const string JobFileName = "ash.job.txt";
-    public static void SaveJob(string dir, string jobId) => File.WriteAllText(Path.Combine(dir, JobFileName), jobId.Trim());
+    public static void SaveJob(string dir, string jobId, DateTime? sentAt = null)
+    {
+        var path = Path.Combine(dir, JobFileName);
+        var second = sentAt?.ToString("o", CultureInfo.InvariantCulture) ?? (File.Exists(path) ? File.ReadAllLines(path).Skip(1).FirstOrDefault() : null);
+        File.WriteAllText(path, jobId.Trim() + (string.IsNullOrWhiteSpace(second) ? "" : "\n" + second!.Trim()));
+    }
+
     public static string? LoadJob(string dir)
     {
         var path = Path.Combine(dir, JobFileName);
-        return File.Exists(path) && File.ReadAllText(path).Trim() is { Length: > 0 } id ? id : null;
+        return File.Exists(path) && File.ReadAllLines(path).FirstOrDefault()?.Trim() is { Length: > 0 } id ? id : null;
+    }
+
+    /// <summary>The send time on the second line; null when there is none or it does not read.</summary>
+    public static DateTime? LoadJobSentAt(string dir)
+    {
+        var path = Path.Combine(dir, JobFileName);
+        var line = File.Exists(path) ? File.ReadAllLines(path).Skip(1).FirstOrDefault() : null;
+        return DateTime.TryParse(line?.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t) ? t : null;
     }
 
     public static SendChoice? Load(string dir)
