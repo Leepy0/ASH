@@ -232,6 +232,20 @@ public sealed class FlatButton : Control
     /// <summary>Kind cells: the chosen one.</summary>
     public bool Selected { get => _selected; set { _selected = value; Invalidate(); } }
 
+    /// <summary>Set by the row the button sits in, so buttons side by side all keep or all drop their glyph; null = this button alone decides.</summary>
+    public bool? GlyphShown { get => _glyphShown; set { if (_glyphShown != value) { _glyphShown = value; Invalidate(); } } }
+    private bool? _glyphShown;
+
+    /// <summary>True when the words fit beside the glyph at <paramref name="width"/> (always, without a glyph).</summary>
+    public bool FitsWithGlyph(int width)
+    {
+        if (_glyph == null) return true;
+        int pad = Theme.Px(8), x = pad + (_kind == FlatKind.Todo ? Theme.Px(16) + pad : 0) + _glyph.Width + pad;
+        int tail = _kind == FlatKind.Menu || _kind == FlatKind.Todo || _selected ? Theme.Px(16) + pad : 0;
+        var font = _selected ? (_kind == FlatKind.Kind ? Theme.BodyBold : Theme.Strong) : Font;
+        return x + TextRenderer.MeasureText(Text, font, Size.Empty, TextFormatFlags.NoPadding).Width <= width - pad - tail;
+    }
+
     protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); AccessibleName = Text; Invalidate(); }
     protected override void OnMouseEnter(EventArgs e) { _hot = true; Invalidate(); base.OnMouseEnter(e); }
     protected override void OnMouseLeave(EventArgs e) { _hot = false; Invalidate(); base.OnMouseLeave(e); }
@@ -286,7 +300,7 @@ public sealed class FlatButton : Control
         }
         var font = _selected ? (_kind == FlatKind.Kind ? Theme.BodyBold : Theme.Strong) : Font;
         // a narrow palette: the glyph gives its room to the words rather than cut them
-        if (_glyph != null && x + TextRenderer.MeasureText(g, Text, font, Size.Empty, TextFormatFlags.NoPadding).Width > Width - pad - tailW) x -= _glyph.Width + pad;
+        if (_glyph != null && !(GlyphShown ?? FitsWithGlyph(Width))) x -= _glyph.Width + pad;
         if (_glyph != null && x > glyphX) g.DrawImage(_glyph, glyphX, (Height - _glyph.Height) / 2, _glyph.Width, _glyph.Height);
         TextRenderer.DrawText(g, Text, font, new Rectangle(x, 0, Math.Max(0, Width - x - pad - tailW), Height), fore,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);

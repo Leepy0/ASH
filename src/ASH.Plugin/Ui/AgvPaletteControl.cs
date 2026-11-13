@@ -236,6 +236,7 @@ public sealed class AgvPaletteControl : UserControl
                 kv.Value.Selected = kv.Key == s.Type;
                 _tip.SetToolTip(kv.Value, $"{CpTypes.Korean(kv.Key)} · 이름 {AutoNamer.PatternFor(kv.Key)} · 레이어 {Conventions.LayerCpFor(kv.Key, kv.Key == s.Type ? s.Cap : CpTypes.DefaultCap(kv.Key))} (AGVCP)");
             }
+            page.PerformLayout(); // the chosen cell's bold words may no longer fit beside the glyphs of its row
         }
         foreach (var t in CpTypes.PaletteOrder)
         {
@@ -319,7 +320,9 @@ public sealed class AgvPaletteControl : UserControl
             list.BeginUpdate();
             list.Items.Clear();
             var cat = category.SelectedIndex >= 0 ? ObjectIndex.Categories[category.SelectedIndex] : ObjectIndex.All;
-            foreach (var o in all.Where(o => ObjectIndex.Matches(o, cat, text.Box.Text)))
+            var q = text.Box.Text.Trim();
+            // the words shown (로딩, 수용 대수 ...) find a row as well as the drawing's own values (load, CAP ...)
+            foreach (var o in all.Where(o => ObjectIndex.Matches(o, cat, q) || ObjectIndex.Matches(o, cat, "") && Ko(o.Kind + " " + o.Name + " " + o.Info).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0))
                 list.Items.Add(new ListViewItem(new[] { o.Name, Ko(o.Kind + " · " + o.Info) }) { Tag = o, ToolTipText = o.Name + "  " + Ko(o.Info) });
             list.EndUpdate();
             count.Text = loaded ? $"{list.Items.Count} / {all.Count}" : "";
@@ -484,7 +487,7 @@ public sealed class AgvPaletteControl : UserControl
 
     internal static ComboBox Combo(IEnumerable<string> items)
     {
-        var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, DrawMode = DrawMode.OwnerDrawFixed, FlatStyle = FlatStyle.Flat, Font = Theme.Body, BackColor = Theme.Panel, ForeColor = Theme.Text };
+        var c = new FramedCombo { DropDownStyle = ComboBoxStyle.DropDownList, DrawMode = DrawMode.OwnerDrawFixed, FlatStyle = FlatStyle.Flat, Font = Theme.Body, BackColor = Theme.Panel, ForeColor = Theme.Text };
         c.ItemHeight = Theme.H(32, Theme.Body) - 6; // the box is ItemHeight + its 3 px frame above and below
         c.Items.AddRange(items.Cast<object>().ToArray());
         if (c.Items.Count > 0) c.SelectedIndex = 0;
@@ -497,6 +500,38 @@ public sealed class AgvPaletteControl : UserControl
             TextRenderer.DrawText(e.Graphics, c.Items[e.Index].ToString(), Theme.Body, r, Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
         return c;
+    }
+
+    /// <summary>A list box that looks like the text boxes (<see cref="Boxed"/>): its own square frame and grey arrow button are painted over with
+    /// the rounded line frame and a chevron, on screen (WM_PAINT) and in DrawToBitmap (WM_PRINT).</summary>
+    private sealed class FramedCombo : ComboBox
+    {
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            const int WM_PAINT = 0x000F, WM_PRINT = 0x0317;
+            if (m.Msg == WM_PAINT) using (var g = Graphics.FromHwnd(Handle)) Frame(g);
+            else if (m.Msg == WM_PRINT) using (var g = Graphics.FromHdc(m.WParam)) Frame(g);
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+        private void Frame(Graphics g)
+        {
+            int arrow = SystemInformation.VerticalScrollBarWidth + Theme.Px(4);
+            using (var b = new SolidBrush(Theme.Panel)) g.FillRectangle(b, Width - arrow - 1, 1, arrow, Height - 2);
+            Theme.Chevron(g, new Rectangle(Width - arrow - 1, 0, arrow - Theme.Px(4), Height), true);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var outside = new Region(ClientRectangle))
+            using (var path = Theme.Round(new Rectangle(0, 0, Width - 1, Height - 1), Theme.Corner))
+            {
+                outside.Exclude(path);
+                using (var b = new SolidBrush(Parent?.BackColor ?? Theme.Bg)) g.FillRegion(b, outside);
+                using (var p = new Pen(Theme.Panel, 2)) g.DrawPath(p, path); // covers the old square frame inside the corners
+                using (var p = new Pen(Focused ? Theme.Text : Theme.Line)) g.DrawPath(p, path);
+            }
+        }
     }
 
     // a caption word above an input; Rows lays the pair out as one cell
@@ -552,6 +587,10 @@ public sealed class AgvPaletteControl : UserControl
                     c.SetBounds(x0 + i * (cw + gap), y, i == n - 1 ? w - i * (cw + gap) : cw, c.Height);
                     h = Math.Max(h, c.Height);
                 }
+                // side by side: every button keeps its glyph, or none does
+                var buttons = cells.OfType<FlatButton>().ToList();
+                bool? glyphs = n > 1 ? buttons.All(b => b.FitsWithGlyph(b.Width)) : null;
+                foreach (var b in buttons) b.GlyphShown = glyphs;
                 y += h + g;
                 last = g;
             }
