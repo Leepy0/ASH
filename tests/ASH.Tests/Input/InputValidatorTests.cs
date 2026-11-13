@@ -66,6 +66,29 @@ public class InputValidatorTests
     }
 
     [Fact]
+    public void Supply_Capacity_Sums_A_Groups_Materials_And_Divides_By_Capacity()
+    {
+        var p = Supply(3, 1);                                                    // M1 alone: 1.875 vehicles, more than 1
+        p.Materials[0] = p.Materials[0] with { TaktTime = 80 };                  // 0.94 vehicles
+        Assert.Empty(InputValidator.SupplyCapacity(p, Len35));
+        p.Materials.Add(p.Materials[0] with { Material = "M2" });                // a second one in G1: 1.88 together
+        p.Routes.Add(new Route("M2", "L", "U", null, null, null, 0));
+        var len = new Dictionary<string, double> { ["M1"] = 35, ["M2"] = 35 };
+        Assert.Equal("그룹 G1: 대수 부족 — 최소 2대 필요 > 최대 1대 (적재 구간만 계산)", Assert.Single(InputValidator.SupplyCapacity(p, len)).Message);
+        p.AgvTypes[0] = p.AgvTypes[0] with { Capacity = 2 };                     // two containers a trip: 0.94 vehicles
+        Assert.Empty(InputValidator.SupplyCapacity(p, len));
+    }
+
+    [Fact]
+    public void Supply_Capacity_Threshold_Zero_Always_Warns_And_Takt_Zero_Is_Skipped()
+    {
+        var p = Supply(0, 5);
+        Assert.StartsWith("자재 M1: 호출 임계 부족", Assert.Single(InputValidator.SupplyCapacity(p, Len35)).Message);
+        p.Materials[0] = p.Materials[0] with { TaktTime = 0 };
+        Assert.Empty(InputValidator.SupplyCapacity(p, Len35));
+    }
+
+    [Fact]
     public void Validate_Supply_Cycle_Warnings_Skip_A_Cycle_Group_And_Output_Needs_No_Return_Leg()
     {
         var p = Supply(1, 1);

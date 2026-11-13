@@ -112,4 +112,36 @@ public class CauseMarksTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact] public void Job_File_Reads_Its_First_Non_Blank_Line_And_A_Pick_Alone_Is_Not_A_Send()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ash-job-" + System.Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+        var file = Path.Combine(dir, SendChoice.JobFileName);
+        try
+        {
+            File.WriteAllText(file, "");                                          // empty file
+            Assert.Null(SendChoice.LoadJob(dir));
+            Assert.False(SendChoice.JobSent(dir));
+            File.WriteAllText(file, "\r\n  job-1  \r\n2026-11-13T09:30:00.0000000Z\r\n"); // blank first line, CRLF
+            Assert.Equal("job-1", SendChoice.LoadJob(dir));
+            Assert.NotNull(SendChoice.LoadJobSentAt(dir));
+            Assert.True(SendChoice.JobSent(dir));
+
+            File.WriteAllText(file, "old-job");                                   // a send from before the time line
+            SendChoice.SaveJob(dir, "picked-1");                                  // 작업 고르기 keeps it a send
+            Assert.Equal("picked-1", SendChoice.LoadJob(dir));
+            Assert.True(SendChoice.JobSent(dir));
+
+            File.Delete(file);
+            SendChoice.SaveJob(dir, "picked-2");                                  // a pick makes the file: not sent from here
+            Assert.Equal("picked-2", SendChoice.LoadJob(dir));
+            Assert.False(SendChoice.JobSent(dir));
+            Assert.Null(SendChoice.LoadJobSentAt(dir));
+            SendChoice.SaveJob(dir, "picked-3");                                  // picking again keeps that
+            Assert.False(SendChoice.JobSent(dir));
+            SendChoice.SaveJob(dir, "sent-1", new System.DateTime(2026, 11, 13, 0, 0, 0, System.DateTimeKind.Utc));
+            Assert.True(SendChoice.JobSent(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

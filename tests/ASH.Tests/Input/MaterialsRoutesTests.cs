@@ -471,6 +471,25 @@ public class MaterialsRoutesTests
     }
 
     [Fact]
+    public void ExcelTemplate_Update_Leaves_Korean_And_Unknown_Flow_And_Supply_Mode_As_They_Are()
+    {
+        var path = Tmp();
+        try
+        {
+            ExcelTemplate.Write(path);
+            EditCells(path, "AGV_Groups", ("SupplyMode", "순환"));
+            EditCells(path, "Materials", ("Flow", "Return"));
+            var changes = ExcelTemplate.Update(path, null);
+            using var wb = ExcelReader.Open(path);
+            var g = wb.Worksheet("AGV_Groups"); var m = wb.Worksheet("Materials");
+            Assert.Equal("순환", g.Cell(3, Col(g, "SupplyMode")).GetString());
+            Assert.Equal("Return", m.Cell(3, Col(m, "Flow")).GetString());
+            Assert.DoesNotContain(changes, c => c.Contains("한글로 바꿈"));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void ExcelTemplate_Has_The_Supply_Mode_Column_And_The_Cycle_Follow_Rate()
     {
         var path = Tmp();

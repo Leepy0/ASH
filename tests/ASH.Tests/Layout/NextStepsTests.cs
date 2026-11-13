@@ -28,14 +28,13 @@ public class NextStepsTests
     }
 
     [Fact]
-    public void Step1_Unsaved_Asks_To_Save_Then_Missing_Settings_Or_Template_Asks_For_Init()
+    public void Step1_Unsaved_Asks_To_Save_Then_A_Missing_Template_Asks_For_Init()
     {
         var s = Step(Ready(), new NextStepFacts(false, false, false, false), 1);
         Assert.Equal(StepState.Todo, s.State);
         Assert.Equal("새 도면", s.Summary);
         Assert.Equal(new NextStep("도면 저장", "QSAVE"), s.Left.Single());
         Assert.Equal(new NextStep("양식 초기화", "AGVINIT"), Step(Ready(), Done with { HasTemplate = false }, 1).Left.Single());
-        Assert.Equal(new NextStep("양식 초기화", "AGVINIT"), Step(Ready(), Done with { HasSettings = false }, 1).Left.Single());
     }
 
     [Fact]
@@ -129,5 +128,34 @@ public class NextStepsTests
         var changed = Step(Ready(), Done with { ChangedSinceRun = true }, 7);
         Assert.Equal(StepState.Todo, changed.State);
         Assert.Equal(new NextStep("변경 후 미전송", "AGVSEND"), changed.Left.Single());
+    }
+
+    [Fact]
+    public void Step1_Template_Without_Settings_Asks_For_The_Settings_Not_A_Reinit()
+    {
+        Assert.Equal(new NextStep("설정 없음", "AGVSETTINGS"), Step(Ready(), Done with { HasSettings = false }, 1).Left.Single());
+        Assert.Equal(new NextStep("양식 초기화", "AGVINIT"), Step(Ready(), Done with { HasSettings = false, HasTemplate = false }, 1).Left.Single());
+    }
+
+    [Fact]
+    public void Step3_Cps_Without_Any_Group_Are_Not_Done()
+    {
+        var l = L.Of(L.Line("p1", 0, 0, 20, 0));
+        l.Cps.Add(L.Cp("T1", 5, 0));                          // traffic CP only
+        var s = Step(l, Done, 3);
+        Assert.Equal(StepState.Todo, s.State);
+        Assert.Equal(new[] { "그룹 없음" }, s.Left.Select(x => x.Text));
+    }
+
+    [Fact]
+    public void Changed_Since_The_Run_Counts_Writes_Past_The_Two_Minute_Grace()
+    {
+        var t = new System.DateTime(2026, 11, 13, 9, 0, 0, System.DateTimeKind.Utc);
+        Assert.False(NextSteps.ChangedSince(null, null, t, t));                                  // never sent nor built
+        Assert.False(NextSteps.ChangedSince(t, null, t.AddMinutes(2), null));                    // within the grace (AGVMODEL's Excel marks)
+        Assert.True(NextSteps.ChangedSince(t, null, t.AddMinutes(2).AddSeconds(1), null));       // drawing saved later
+        Assert.True(NextSteps.ChangedSince(null, t, null, t.AddMinutes(5)));                     // input.xlsx edited after the model
+        Assert.False(NextSteps.ChangedSince(t, t.AddMinutes(10), t.AddMinutes(5), null));        // the later run counts
+        Assert.False(NextSteps.ChangedSince(t, null, null, null));                               // no file times
     }
 }

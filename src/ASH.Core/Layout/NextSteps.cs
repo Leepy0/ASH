@@ -27,7 +27,9 @@ public static class NextSteps
 
         var left = new List<NextStep>();
         if (!f.Saved) left.Add(new NextStep("도면 저장", "QSAVE"));
-        else if (!f.HasSettings || !f.HasTemplate) left.Add(new NextStep("양식 초기화", "AGVINIT"));
+        else if (!f.HasTemplate) left.Add(new NextStep("양식 초기화", "AGVINIT"));
+        // the template is there, only the settings file is missing: the settings window writes it, no re-init (and its confirmation) needed
+        else if (!f.HasSettings) left.Add(new NextStep("설정 없음", "AGVSETTINGS"));
         res.Add(new StepStatus(1, left.Count == 0 ? StepState.Done : StepState.Todo, f.Saved ? (left.Count == 0 ? "양식 있음" : "양식 없음") : "새 도면", left));
 
         left = new List<NextStep>();
@@ -40,6 +42,7 @@ public static class NextSteps
         var groups = l.Cps.Select(c => c.Group).Concat(f.ExtraGroups ?? Array.Empty<string>()).Where(g => g.Length > 0)
             .Distinct(StringComparer.Ordinal).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ThenBy(g => g, StringComparer.Ordinal).ToList();
         if (l.Cps.Count == 0) left.Add(new NextStep("CP 없음", "AGVCP"));
+        else if (groups.Count == 0) left.Add(new NextStep("그룹 없음")); // only CPs without a group (traffic): nothing to load or unload yet
         foreach (var g in groups)
         {
             bool In(Func<LayoutCp, bool> match) => l.Cps.Any(c => c.Group == g && match(c));
@@ -48,7 +51,7 @@ public static class NextSteps
             if (!In(c => c.Type == "load")) { left.Add(new NextStep($"{g} · 로딩 없음")); cpDone = false; }
             if (!In(c => c.Type == "unload")) { left.Add(new NextStep($"{g} · 언로딩 없음")); cpDone = false; }
         }
-        res.Add(new StepStatus(3, cpDone ? StepState.Done : StepState.Todo, $"CP {l.Cps.Count} · 그룹 {groups.Count}", left));
+        res.Add(new StepStatus(3, cpDone && groups.Count > 0 ? StepState.Done : StepState.Todo, $"CP {l.Cps.Count} · 그룹 {groups.Count}", left));
 
         left = new List<NextStep>();
         // a block is only needed where paths meet or split
@@ -72,5 +75,18 @@ public static class NextSteps
         else if (f.ChangedSinceRun) left.Add(new NextStep("변경 후 미전송", "AGVSEND"));
         res.Add(new StepStatus(7, left.Count == 0 ? StepState.Done : StepState.Todo, left.Count > 0 ? left[0].Text : f.Sent ? "전송됨" : "모델 있음", left));
         return res;
+    }
+
+    /// <summary>Grace after a send or a model: AGVMODEL marks input.xlsx right after writing the model, so a write that soon is not a change.</summary>
+    public static readonly TimeSpan RunGrace = TimeSpan.FromMinutes(2);
+
+    /// <summary><see cref="NextStepFacts.ChangedSinceRun"/>: the drawing or input.xlsx was written more than <see cref="RunGrace"/> after the later of the send and the model.
+    /// False when there was neither. Times in one clock (UTC).</summary>
+    // shortcut: an edit within RunGrace of a send or model is not seen; a stored model time would make it exact
+    public static bool ChangedSince(DateTime? sentAt, DateTime? builtAt, DateTime? drawingAt, DateTime? inputAt)
+    {
+        var ran = new[] { sentAt, builtAt }.Max();
+        var edited = new[] { drawingAt, inputAt }.Max();
+        return ran != null && edited > ran + RunGrace;
     }
 }

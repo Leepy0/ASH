@@ -18,28 +18,34 @@ public sealed record SendChoice
     public string PlanName { get; init; } = "";
 
     /// <summary>The job the drawing was last sent as (AGVSEND / AGVRESULTUP), one id in &lt;drawing folder&gt;\ash.job.txt, for AGVCAUSE.
-    /// Second line: when it was sent (round-trip time). A null <paramref name="sentAt"/> (a job picked, not sent) keeps the second line there is.</summary>
+    /// Second line: when it was sent (round-trip time), or <see cref="PickedOnly"/> when 작업 고르기 made the file for a drawing never sent.
+    /// A null <paramref name="sentAt"/> (a job picked, not sent) keeps the second line there is. Blank lines are skipped when reading.</summary>
     public const string JobFileName = "ash.job.txt";
+    public const string PickedOnly = "picked";
+
     public static void SaveJob(string dir, string jobId, DateTime? sentAt = null)
     {
         var path = Path.Combine(dir, JobFileName);
-        var second = sentAt?.ToString("o", CultureInfo.InvariantCulture) ?? (File.Exists(path) ? File.ReadAllLines(path).Skip(1).FirstOrDefault() : null);
-        File.WriteAllText(path, jobId.Trim() + (string.IsNullOrWhiteSpace(second) ? "" : "\n" + second!.Trim()));
+        var second = sentAt?.ToString("o", CultureInfo.InvariantCulture) ?? (File.Exists(path) ? JobLines(path).Skip(1).FirstOrDefault() ?? "" : PickedOnly);
+        File.WriteAllText(path, jobId.Trim() + (second.Length == 0 ? "" : "\n" + second));
     }
 
-    public static string? LoadJob(string dir)
+    // the non-blank lines, trimmed (a CRLF file reads the same)
+    private static List<string> JobLines(string path) =>
+        File.Exists(path) ? File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l.Length > 0).ToList() : new List<string>();
+
+    public static string? LoadJob(string dir) => JobLines(Path.Combine(dir, JobFileName)).FirstOrDefault();
+
+    /// <summary>A job there was really sent from here: a send time, or a one-line file from before the time was written (those were all sends).</summary>
+    public static bool JobSent(string dir)
     {
-        var path = Path.Combine(dir, JobFileName);
-        return File.Exists(path) && File.ReadAllLines(path).FirstOrDefault()?.Trim() is { Length: > 0 } id ? id : null;
+        var lines = JobLines(Path.Combine(dir, JobFileName));
+        return lines.Count > 0 && (lines.Count == 1 || lines[1] != PickedOnly);
     }
 
     /// <summary>The send time on the second line; null when there is none or it does not read.</summary>
-    public static DateTime? LoadJobSentAt(string dir)
-    {
-        var path = Path.Combine(dir, JobFileName);
-        var line = File.Exists(path) ? File.ReadAllLines(path).Skip(1).FirstOrDefault() : null;
-        return DateTime.TryParse(line?.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t) ? t : null;
-    }
+    public static DateTime? LoadJobSentAt(string dir) =>
+        DateTime.TryParse(JobLines(Path.Combine(dir, JobFileName)).Skip(1).FirstOrDefault(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t) ? t : null;
 
     public static SendChoice? Load(string dir)
     {
