@@ -8,7 +8,7 @@
 |---|---|---|
 | Settings | 설정 하나(Key / Value) | SimLength(h), Warmup(h), Replications, UtilMax(가동률 상한, 기본 0.75), SafetyStock |
 | AGV_Types | 차량 제원 하나 | 속도(적재·공차), 가감속, Capacity(용기 수), LoadTime·UnloadTime(초), Length·Width(m), Kind |
-| AGV_Groups | 차량 무리 하나 | Type, MinCount~MaxCount(찾을 범위), StandbyCPs, FinishCP(선택), SupplyMode(공급 방식: Call / Cycle, 빈칸 = Call) |
+| AGV_Groups | 차량 무리 하나 | Type, MinCount\~MaxCount(찾을 범위), StandbyCPs, FinishCP(선택), SupplyMode(공급 방식: 호출 / 순환, 빈칸 = 호출) |
 | Materials | 자재 하나와 그 운반 경로 | Group, TaktTime(초), UnitsPerCycle, UnitsPerContainer, CallThreshold(호출 임계), Form, SupplyFromCP(load) → SupplyToCP(unload, 둘 다 CP 목록 가능), 선택: ReturnFromCP·ReturnToCP(빈 용기 회수), BufferCP |
 | Conveyors (선택) | 컨베이어 하나 | Conveyor(CAD 이름 `CV###`), Material, ProductTakt |
 
@@ -26,21 +26,25 @@ Materials와 AGV_Types는 기본 열이 앞에 있고, 나머지 고급 열(Stat
 - 호출 임계 = 용기 열 + 자재 열 ÷ 용기당 수량(옆의 "합계(자동)" 열에 보인다).
 - 숫자 칸의 `-`는 빈칸과 같다(기본값).
 - `Materials.Use`가 `N`인 자재는 모델·검증·결과에서 빠진다(같은 행의 경로도).
-- `Materials.Flow` = `Output`이면 빈 용기 공급 + 풀 용기 반출(교환). 결과의 자재 이름에 "(반출)".
+- `Materials.Flow` = `출하`(예전 값 `Output`)이면 빈 용기 공급 + 풀 용기 출하(교환). 결과의 자재 이름에 "(출하)". 회수 CP가 없는 출하 자재(완제품만 싣고 나감)는 경고가 없다.
 - 가동 시간은 대기 CP에서 탄 순간부터 FinishCP(없으면 대기 CP) 도착까지.
 - CP 목록: SupplyFromCP·SupplyToCP에 `L001,L003`, 범위 `L001-L010`, 섞기 `L001-L003,L007`.
   - 상차 CP 여러 개: 운행마다 입력 순서대로 돌아가며 상차.
   - 하차 CP 여러 개: 하차 CP마다 공정 하나. 결과 이름 `M001@U002`(하차 CP가 하나면 `M001` 그대로).
-- 공급 방식 `Cycle`: 호출 없이 차량이 상차→하차를 계속 순환. 그룹당 자재 행 하나, 대기 CP·FinishCP 안 씀. 권장 대수 기준은 뒤차 대기율(Settings `CycleFollowRate`, 기본 0.95).
+- 공급 방식 `순환`(예전 값 `Cycle`): 호출 없이 차량이 상차→하차를 계속 순환. 그룹당 자재 행 하나, 대기 CP·FinishCP 안 씀. 권장 대수 기준은 뒤차 대기율(Settings `CycleFollowRate`, 기본 0.95).
 - 자세한 규칙: [input-template.md "공급 방식과 CP 목록"](../input-template.md#공급-방식과-cp-목록).
 
 ## 4.2 도면으로 채우기 (`AGVEXCEL`)
 
-검증·내보내기 탭 "Excel 양식". 도면을 저장한 뒤 쓴다.
+팔레트 6 입력의 "엑셀 양식"(파랑). 도면을 저장한 뒤 쓴다.
+
+![6 입력](img/palette-input.png)
+
+*실제 컨트롤. 6 입력.*
 
 | 상황 | 동작 |
 |---|---|
-| `input.xlsx`가 없음 | 도면의 CP로 채운 양식을 만들고 Excel로 연다 |
+| `input.xlsx`가 없음 | 도면의 CP로 채운 양식을 만들고 엑셀로 연다 |
 | 이미 있음 | 묻는다. `O`(기본) 열기만 · `U` 갱신 · `W` 덮어쓰기 |
 
 | 도면 → 엑셀 | 채워지는 것 |
@@ -64,8 +68,8 @@ Materials와 AGV_Types는 기본 열이 앞에 있고, 나머지 고급 열(Stat
 | 열 | 고르는 목록 |
 |---|---|
 | AGV_Types.Kind | Standard / Conveyor / Ant / Magnet |
-| AGV_Groups.Type, Dispatch | AGV_Types의 Type / Nearest, FIFO |
-| Materials.Group, Form, Flow, Use | AGV_Groups의 Group / Box, Pallet, Trolley / Supply, Output / Y, N |
+| AGV_Groups.Type, Dispatch, SupplyMode | AGV_Types의 Type / Nearest, FIFO / 호출, 순환 |
+| Materials.Group, Form, Flow, Use | AGV_Groups의 Group / Box, Pallet, Trolley / 공급, 출하 / Y, N |
 | Conveyors.Material | Materials의 Material |
 | Materials의 CP 열, StandbyCPs, FinishCP | 도면의 CP 이름(열에 맞는 TYPE만: SupplyFromCP = load, SupplyToCP = unload …) |
 
@@ -73,11 +77,11 @@ CP 이름 드롭다운은 막지 않고 경고만 한다. 도면에 아직 없�
 
 ### 사내 문서 암호화
 
-암호화로 파일을 직접 못 읽으면 Excel을 통해 읽고 고친다(Excel이 저장하므로 암호화가 유지된다). 읽은 값은 `input.cells.tsv`로 남아 서버로 간다. Excel에서 셀 편집 중이면 실패하니 편집을 끝내고 다시 한다.
+암호화로 파일을 직접 못 읽으면 엑셀을 통해 읽고 고친다(엑셀이 저장하므로 암호화가 유지된다). 읽은 값은 `input.cells.tsv`로 남아 서버로 간다. 엑셀에서 셀 편집 중이면 실패하니 편집을 끝내고 다시 한다.
 
 ## 4.3 엑셀·도면 비교 (`AGVEXCELDIFF`)
 
-검증·내보내기 탭 "엑셀·도면 비교". 결과는 검증 표에 나온다(더블클릭 = 그 CP로 이동).
+팔레트 6 입력의 "엑셀·도면 비교". 결과는 목록의 문제 탭에 나온다(행을 클릭하면 그 CP로 이동).
 
 | 종류 | 뜻 | 등급 |
 |---|---|---|
@@ -92,9 +96,14 @@ CP 이름 드롭다운은 막지 않고 경고만 한다. 도면에 아직 없�
 
 주요 검사: 이름 중복, 없는 타입·그룹·자재·CP 이름, TaktTime > 0, UnitsPerContainer ≥ 1, MinCount ≥ 1, MaxCount ≥ MinCount, Warmup < SimLength, 허용 값(Dispatch, Kind, Form …), 자재 형태를 그 그룹 차량 Kind가 싣지 못함(경고).
 
+| 공급 사이클 경고(경고, 순환 그룹 제외) | 뜻 |
+|---|---|
+| `자재 M001: 호출 임계 부족` | 자재마다. 공급 한 사이클 동안 쓰는 용기 수가 호출 임계보다 많다. 차량 대수와 무관하니 호출 임계를 올린다 |
+| `그룹 G1: 대수 부족` | 그룹마다. 그 그룹 자재의 공급에 필요한 최소 대수(적재 구간만 계산)가 MaxCount보다 크다. MaxCount를 늘린다 |
+
 ## 4.5 모델 생성 (`AGVMODEL`)
 
-검증·내보내기 탭 "모델 생성".
+팔레트 7 실행의 "모델 생성".
 
 1. `input.xlsx`를 읽고 도면을 검사한다. 도면 오류가 있으면 "오류 n건이 있습니다. 계속할까요?"
 2. `<도면 폴더>\model.arc`에 모델 파일을 쓴다(`agv.asy`, `model~.asy`, `model.amo`, `params.txt`, `input.sig` …). **빌드는 하지 않는다.**
@@ -106,17 +115,23 @@ CP 이름 드롭다운은 막지 않고 경고만 한다. 도면에 아직 없�
 | 모델 파일을 만들었습니다… | 성공 |
 | 입력 오류가 있어 모델을 만들지 않았습니다. | 엑셀 빨강 칸을 고친다 |
 | `input.xlsx이 없어 경로·CP만 내보냅니다…` | 엑셀이 없다. `AGVEXCEL` 먼저 |
-| 모델 생성 중단: 그룹 G1에 standby/buffer CP가 없습니다. | 그룹마다 대기 CP가 하나 이상 있어야 한다(Cycle 그룹은 제외) |
+| 모델 생성 중단: 그룹 G1에 standby/buffer CP가 없습니다. | 그룹마다 대기 CP가 하나 이상 있어야 한다(순환 그룹은 제외) |
 | 경고: 그룹 G1: 대기 CP S001 앞에 줄 설 공간이 n m뿐입니다… | 대기 CP 앞 레인이 "최대 대수 × (차량 길이 + 0.5 m)"보다 짧다. 대기 CP를 옮기거나 MaxCount를 줄인다 |
 
 | 다른 버튼 | 명령 | 하는 일 |
 |---|---|---|
-| 빌드·실행 | `AGVRUN` | 이 PC에 AutoMod가 있으면 빌드(필요할 때만) 후 AutoMod 창에서 연다. 눈으로 확인용 |
-| 결과 올리기 | `AGVRESULTUP` | 이 PC에서 `ash-run`으로 돌린 결과(`runs\`)를 모델과 함께 서버에 올린다 |
+| 빌드·실행 (7 실행) | `AGVRUN` | 이 PC에 AutoMod가 있으면 빌드(필요할 때만) 후 AutoMod 창에서 연다. 눈으로 확인용 |
+| 결과 올리기 (7 실행) | `AGVRESULTUP` | 이 PC에서 `ash-run`으로 돌린 결과(`runs\`)를 모델과 함께 서버에 올린다 |
 
 `input.sig`는 입력 지문이다. 그룹·타입·자재·경로·대기 CP·SimLength 등 모델에 굳는 값을 바꾸면 모델을 다시 만들어야 한다. T/T·임계값·재고·Warmup·반복 수는 실행마다 `params.txt`로 넘어가므로 다시 만들 필요가 없다. 그래도 헷갈리면 다시 "모델 생성".
 
 ## 4.6 서버로 보내기 (`AGVSEND`)
+
+![7 실행](img/palette-run.png)
+
+*실제 컨트롤. 7 실행.*
+
+팔레트 7 실행의 "서버로 보내기"(파랑)다. 보낸 뒤 브라우저에서 작업 화면을 다시 열려면 7 실행의 "작업 화면"(`AGVJOBOPEN`)을 누른다. 도면 폴더의 `ash.job.txt`에 적힌 작업 번호와 서버 주소로 연다. 번호가 없으면 상태 줄에 "보낸 작업 없음"이 나온다.
 
 ![서버로 보내기](img/dlg-send.png)
 
@@ -132,12 +147,12 @@ CP 이름 드롭다운은 막지 않고 경고만 한다. 도면에 아직 없�
 
 **새 서버**(모델을 서버가 만드는 서버)에는 `AGVMODEL` 없이 바로 보낼 수 있다. 보내기 전에 `input.xlsx`와 도면을 읽어 입력을 검증하고, 오류가 있으면 엑셀 칸에 빨강·주황으로 표시하고 보내지 않는다. 통과하면 모델 대신 도면 정보와 엑셀 값을 보내고 서버가 모델을 만든다. 예전 서버에는 먼저 `AGVMODEL`로 모델을 만들어야 한다("보낼 파일이 없습니다" 안내가 나온다).
 
-보내는 것: 새 서버는 `layout.tsv`(도면 정보), `input.cells.tsv`(엑셀 값), `ash.settings.tsv`; 예전 서버는 `model.arc` 전체, `input.cells.tsv`, `ash.settings.tsv`. 둘 다 도면 DXF(배경·영상용)와 저장된 DWG(100 MB 이하)가 함께 간다. 도면에 저장 안 한 변경이 있으면 "저장 후 보내기 / DWG 없이 보내기 / 취소"를 묻는다. 끝나면 작업 화면이 브라우저로 열리고, 도면 폴더의 `ash.job.txt`에 작업 번호가 남는다(`AGVCAUSE`가 쓴다).
+보내는 것: 새 서버는 `layout.tsv`(도면 정보), `input.cells.tsv`(엑셀 값), `ash.settings.tsv`; 예전 서버는 `model.arc` 전체, `input.cells.tsv`, `ash.settings.tsv`. 둘 다 도면 DXF(배경·영상용)와 저장된 DWG(100 MB 이하)가 함께 간다. 도면에 저장 안 한 변경이 있으면 "저장 후 보내기 / DWG 없이 보내기 / 취소"를 묻는다. 끝나면 작업 화면이 브라우저로 열리고, 도면 폴더의 `ash.job.txt`에 작업 번호(첫 줄)와 보낸 시각(둘째 줄)이 남는다(`AGVCAUSE`와 "작업 화면"이 번호를 쓰고, 7 실행의 완료 판단이 시각을 쓴다).
 
 | 서버가 하는 일 | |
 |---|---|
 | 빌드 | 서버의 AutoMod로 |
-| 탐색 | 그룹별로 MinCount~MaxCount 사이에서 판정을 통과하는 최소 대수를 찾는다 |
+| 탐색 | 그룹별로 MinCount\~MaxCount 사이에서 판정을 통과하는 최소 대수를 찾는다 |
 | 판정 | 공정 정지(자재 품절) 0 → 최소 재고 ≥ 안전재고 → 가동률 ≤ UtilMax → 생산 달성(이론 소비량의 95 %) → 교착 0 |
 | 확인 실행 | 찾은 대수로 반복 실행해 다시 판정 |
 
@@ -145,7 +160,7 @@ CP 이름 드롭다운은 막지 않고 경고만 한다. 도면에 아직 없�
 
 ## 4.7 공급 설정 (`AGVINPUT`, 같은 명령 `AGVSUPPLY`)
 
-Excel을 열지 않고 플러그인 안에서 `input.xlsx`를 채운다. 도면을 저장해 두고 `AGVEXCEL`로 양식을 만든 뒤 실행한다. 사내 문서 암호화로 Excel만 열 수 있는 파일도 된다.
+엑셀을 열지 않고 플러그인 안에서 `input.xlsx`를 채운다. 팔레트 6 입력의 "공급 설정". 도면을 저장해 두고 `AGVEXCEL`로 양식을 만든 뒤 실행한다. 사내 문서 암호화로 엑셀만 열 수 있는 파일도 된다.
 
 | 칸 | 뜻 |
 |---|---|
@@ -157,7 +172,7 @@ Excel을 열지 않고 플러그인 안에서 `input.xlsx`를 채운다. 도면�
 | 행 추가 | 탭마다 있다. 새 행은 시트 맨 아래에 붙는다 |
 | 행 삭제 | 왼쪽 행 번호를 눌러 행을 고르고(Ctrl·Shift로 여러 행) "행 삭제" 또는 Delete 키. 저장하면 파일에서도 그 행이 빠지고 아래 행이 한 줄씩 올라온다(값만 옮긴다: 시트의 서식·드롭다운·계산 칸은 그대로) |
 | Delete 키 | 칸을 고른 상태에서는 그 칸을 비운다. 행을 고른 상태에서는 행을 삭제한다 |
-| 복사 · 붙여넣기 | Ctrl+C로 고른 칸(보이는 열만)을 탭으로 나눈 글로 복사한다(Excel과 서로 오간다). Ctrl+V는 현재 칸부터 채우고, 아래 행이 모자라면 맨 아래에 행을 더한다. 회색(자동 계산) 열은 건너뛴다. 칸을 고치는 중에는 칸 안의 글이 복사·붙여넣기된다 |
+| 복사 · 붙여넣기 | Ctrl+C로 고른 칸(보이는 열만)을 탭으로 나눈 글로 복사한다(엑셀과 서로 오간다). Ctrl+V는 현재 칸부터 채우고, 아래 행이 모자라면 맨 아래에 행을 더한다. 회색(자동 계산) 열은 건너뛴다. 칸을 고치는 중에는 칸 안의 글이 복사·붙여넣기된다 |
 | 오른쪽 클릭 | 행 삭제 · 복사 · 붙여넣기 · 행 추가 |
 | 엑셀로 내보내기 | 모든 탭을 지금 값(저장 전 변경 포함)으로 고른 .xlsx에 쓴다. 시트·열 이름은 `input.xlsx`와 같고 1행 열 이름, 2행 머리글, 3행부터 값. 서식은 없다. 자동 계산 열은 빈칸 |
 | 엑셀에서 불러오기 | 고른 .xlsx(암호화 파일도 된다)의 값을 시트 이름·열 이름이 같은 곳에 넣는다. 파일의 행이 표의 행을 대체하고(남는 기존 행은 삭제, 모자라면 새 행), 파일에 없는 열은 같은 자리 행의 값을 그대로 둔다. 표에 없는 열은 무시한다. 아래 줄에 `불러옴 · 시트 n/m · 행 · 열 · 없는 열 · 무시한 열`이 나온다. 저장 전 변경이니 확인하고 "저장"을 누른다 |
@@ -174,7 +189,7 @@ Excel을 열지 않고 플러그인 안에서 `input.xlsx`를 채운다. 도면�
 | 파일 | 읽기 | 저장 |
 |---|---|---|
 | 보통 파일 | 직접 읽는다 | 직접 쓴다 |
-| Excel이 열어 둔 파일 | Excel의 열린 창을 읽는다(저장 안 한 변경 포함, 안내가 나온다) | 열린 창에 쓰고 저장한다 |
-| 암호화된 파일 | Excel이 숨어서 한 번 읽는다(처음 몇 초) | 같은 숨은 Excel이 쓰고 저장한다. 암호화는 그대로. 창을 닫으면 Excel도 끝난다 |
+| 엑셀이 열어 둔 파일 | 엑셀의 열린 창을 읽는다(저장 안 한 변경 포함, 안내가 나온다) | 열린 창에 쓰고 저장한다 |
+| 암호화된 파일 | 엑셀이 숨어서 한 번 읽는다(처음 몇 초) | 같은 숨은 엑셀이 쓰고 저장한다. 암호화는 그대로. 창을 닫으면 엑셀도 끝난다 |
 
-표로 저장해도 `AGVMODEL`·`AGVEXCEL`이 칠한 빨강·주황 칸과 메모는 그대로 남는다. 다음 `AGVMODEL`이 새로 칠한다. 계산 칸(호출 임계 합계)은 Excel이 계산하므로 직접 읽은 파일에서는 빈칸으로 보인다.
+표로 저장해도 `AGVMODEL`·`AGVEXCEL`이 칠한 빨강·주황 칸과 메모는 그대로 남는다. 다음 `AGVMODEL`이 새로 칠한다. 계산 칸(호출 임계 합계)은 엑셀이 계산하므로 직접 읽은 파일에서는 빈칸으로 보인다.

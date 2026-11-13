@@ -4,7 +4,7 @@
 
 ## 1. 도면 · 입력 (ZWCAD)
 
-- `AGVINIT`으로 레이어·블록을 만들고, `AGVRIBBON`·`AGVPALETTE`로 리본 탭과 팔레트를 연다.
+- `AGVINIT`으로 레이어·블록을 만들고, `AGVRIBBON`·`AGVPALETTE`로 리본 탭과 팔레트를 연다. 팔레트와 리본은 같은 단계(1 준비, 2 경로, 3 CP, 4 교통제어, 5 검증, 6 입력, 7 실행, 3D)로 나뉘고, 단계 원이 완료·문제를 보여 준다. 목록 탭(문제, 찾기, 그룹, 루트, 원인)은 한 번 클릭으로 이동한다. 양식 초기화 다시 실행·번호 다시 매기기·block 채번은 확인 창을 거친다. `AGVJOBOPEN`(작업 화면)이 보낸 작업의 웹 화면을 연다.
 - `AGVPATH`로 경로를 그린다. 종류는 단방향 · 양방향 · 지선 · 크랩이고 `AGVPTYPE`으로 바꾼다.
 - `AGVSPLIT` `AGVREVERSE` `AGVFILLET` `AGVOFFSET` `AGVARRAY` `AGVJOIN`으로 경로를 고친다.
 - `AGVCONVERT`로 일반 선·폴리선을 경로로 바꾸고 교차를 나눈다.
@@ -14,7 +14,7 @@
 - `AGVEXPORT`로 `agv.asy`와 `traffic.tsv`를 내보낸다.
 - `AGVEXCEL`로 입력 양식(`input.xlsx`)을 도면의 CP로 채워 만들고, 새로 생긴 것만 갱신한다.
 - 서버의 AGV 타입 목록과 에셋 이름이 `AGV_Types`에 채워지고 드롭다운이 된다.
-- 사내 문서 암호화로 직접 못 읽는 `input.xlsx`는 Excel로 읽는다.
+- 사내 문서 암호화로 직접 못 읽는 `input.xlsx`는 엑셀로 읽는다.
 
 ## 2. 모델 생성 (ZWCAD, AutoMod)
 
@@ -30,7 +30,7 @@
 
 ### 3D 그림(에셋)
 
-- `AGV3D`(팔레트 3D 탭)로 로봇 대·중·소, 랙, 설비, 기둥, 충전기, 작업대, 출입문, 바닥 표시 블록(`ASH_3D_*`)을 놓는다. 크기는 블록 X/Y 배율(1 = 기본 크기), 방향은 회전이다.
+- `AGV3D`(팔레트 3D 칸)로 로봇 대·중·소, 랙, 설비, 기둥, 충전기, 작업대, 출입문, 바닥 표시 블록(`ASH_3D_*`)을 놓는다. 크기는 블록 X/Y 배율(1 = 기본 크기), 방향은 회전이다.
 - `AGV_3D_WALL` 레이어의 선·폴리선은 벽(두께 0.2 m 또는 폴리선 폭, 높이 3 m), `AGV_3D_FENCE`는 안전 펜스(높이 2 m, 기둥 2 m 간격)가 된다. 호는 10° 이하 조각으로 나눈다.
 - 모델 생성이 `assets.tsv`와 정적 시스템 `ash_3d.asy`를 `.arc`에 넣는다. AutoMod 3D 창과 영상에 나오고 시뮬레이션 결과에는 영향이 없다. 영상의 도면 배경에서는 `AGV_3D*` 레이어의 2D 선을 뺀다.
 - 그림 예: [ash_model_assets.jpg](superpowers/specs/2026-10-26-3d-assets/ash_model_assets.jpg)
