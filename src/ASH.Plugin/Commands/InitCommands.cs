@@ -22,6 +22,13 @@ public sealed class InitCommands
     {
         var doc = Application.DocumentManager.MdiActiveDocument;
         var ed = doc.Editor;
+        // a drawing that already has the ASH form is changed by a second run (layer colours, block definitions, object colours); the first run asks nothing
+        if (HasForm(doc.Database)
+            && !Ui.ConfirmDialog.Ask("양식 초기화", System.IO.Path.GetFileName(doc.Name), "ASH 레이어 색·블록 정의 복구, 객체 색 ByLayer로", "Ctrl+Z"))
+        {
+            Ui.PaletteStatus.Set("AGVINIT 취소");
+            return;
+        }
         ExportCommands.UnitsPerMeter(ed); // create ash.settings.tsv at init and show the unit warning early
         try
         {
@@ -44,6 +51,15 @@ public sealed class InitCommands
             ed.WriteMessage($"\nAGVINIT 오류: {ex.Message}");
             Ui.PaletteStatus.Set($"AGVINIT 오류: {ex.Message}");
         }
+    }
+
+    /// <summary>True when the drawing has an ASH layer or the CP block definition (AGVINIT ran here before).</summary>
+    static bool HasForm(Database db)
+    {
+        using var tr = db.TransactionManager.StartOpenCloseTransaction();
+        var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+        return bt.Has(Conventions.CpBlockName) || AshLayers().Any(l => lt.Has(l.Name));
     }
 
     /// <summary>ACI "ByLayer": ASH objects (block references, paths) take their colour from the layer.</summary>

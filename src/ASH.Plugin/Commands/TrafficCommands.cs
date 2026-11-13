@@ -36,6 +36,7 @@ public sealed class TrafficCommands
         {
             var blocks = DrawingReader.Read(db, tr).Blocks;
             if (blocks.Count == 0) { ed.WriteMessage($"\n{Conventions.LayerBlock} 레이어에 닫힌 사각형(block)이 없습니다."); return false; }
+            if (!Ui.ConfirmDialog.Ask("block 채번", $"block {blocks.Count}개", $"이름 B001~B{blocks.Count:D3}로 다시 붙임, 이전 결과·보고서의 이름과 달라짐", "Ctrl+Z")) { PathCommands.FinalStatus = "AGVBLOCKNUM: 취소"; return false; }
             var tagged = new HashSet<string>();
             int added = 0;
             foreach (var (b, name) in BlockGenerator.Renumber(blocks))

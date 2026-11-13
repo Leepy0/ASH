@@ -19,7 +19,7 @@ namespace ASH.Plugin.Ui;
 public sealed class InputDialog : Form
 {
     static readonly Dictionary<string, string> TabNames = new Dictionary<string, string>
-        { ["Materials"] = "자재", ["AGV_Groups"] = "그룹", ["AGV_Types"] = "타입", ["Conveyors"] = "컨베이어" };
+        { ["Materials"] = "자재", ["AGV_Groups"] = "그룹", ["AGV_Types"] = "종류", ["Conveyors"] = "컨베이어" };
 
     static readonly Color AutoBack = Color.FromArgb(243, 244, 246);
     static readonly Color ErrorBack = Rgb(ExcelMarks.ErrorRgb), WarnBack = Rgb(ExcelMarks.WarnRgb);
@@ -93,19 +93,15 @@ public sealed class InputDialog : Form
         _status.AutoEllipsis = true;
         _status.AutoSize = false;
         _status.ForeColor = Theme.Muted;
-        _save = Flat("저장", Theme.Accent, Color.White);
+        _save = new DialogButton("저장", true);
         _save.Enabled = false;
         _save.Click += (o, e) => SaveNow();
-        _close = Flat("닫기", Theme.Panel, Theme.Text);
-        _close.FlatAppearance.BorderColor = Color.FromArgb(209, 213, 219);
-        _close.FlatAppearance.BorderSize = 1;
+        _close = new DialogButton("닫기", false);
         _close.Click += (o, e) => Close();
-        var bar = new Panel { Dock = DockStyle.Bottom, Height = 54, BackColor = Theme.Bg };
-        bar.Controls.AddRange(new Control[] { _status, _advanced, _save, _close });
+        var bar = DialogUi.Bar(null, _save, _close);
+        bar.Controls.AddRange(new Control[] { _status, _advanced });
         bar.Layout += (o, e) =>
         {
-            _close.Location = new Point(bar.ClientSize.Width - 16 - _close.Width, (bar.ClientSize.Height - _close.Height) / 2);
-            _save.Location = new Point(_close.Left - 8 - _save.Width, _close.Top);
             int right = _save.Left - 12;
             if (_advanced.Visible) { _advanced.Location = new Point(right - _advanced.Width, (bar.ClientSize.Height - _advanced.Height) / 2); right = _advanced.Left - 12; }
             _status.SetBounds(16, 0, Math.Max(40, right - 16), bar.ClientSize.Height);
@@ -125,7 +121,7 @@ public sealed class InputDialog : Form
         var page = new TabPage(TabNames.TryGetValue(sheet, out var ko) ? $"{ko} ({sheet})" : sheet) { BackColor = Theme.Panel, UseVisualStyleBackColor = false };
         var g = MakeGrid();
         var count = new Label { AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(4, 7, 0, 0) };
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, BackColor = Theme.Panel, Padding = new Padding(8, 6, 8, 0), WrapContents = false };
+        var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, BackColor = Theme.Panel, Padding = new Padding(8, 8, 8, 0), WrapContents = false };
         top.Controls.AddRange(new Control[]
         {
             Tool("행 추가", () => AddRow(sheet)), Tool("행 삭제", () => DeleteRows(sheet)),
@@ -140,13 +136,7 @@ public sealed class InputDialog : Form
 
     static Button Tool(string text, Action click)
     {
-        var b = new Button
-        {
-            Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, MinimumSize = new Size(88, 28), Padding = new Padding(8, 0, 8, 0),
-            Margin = new Padding(0, 0, 8, 0), FlatStyle = FlatStyle.Flat, BackColor = Theme.Panel, ForeColor = Theme.Text, Font = Theme.Base, Cursor = Cursors.Hand, UseVisualStyleBackColor = false,
-        };
-        b.FlatAppearance.BorderColor = Color.FromArgb(209, 213, 219);
-        b.FlatAppearance.BorderSize = 1;
+        var b = new DialogButton(text, false) { Width = 144, Margin = new Padding(0, 0, 8, 0) }; // the widest label ("엑셀에서 불러오기") fits; all four are the same size
         b.Click += (o, e) => click();
         return b;
     }
@@ -794,12 +784,5 @@ public sealed class InputDialog : Form
         _debounce.Dispose();
         _tip.Dispose();
         _wb.Dispose();
-    }
-
-    static Button Flat(string text, Color back, Color fore)
-    {
-        var b = new Button { Text = text, Size = new Size(88, 32), FlatStyle = FlatStyle.Flat, BackColor = back, ForeColor = fore, Font = Theme.Base, Cursor = Cursors.Hand, UseVisualStyleBackColor = false };
-        b.FlatAppearance.BorderSize = 0;
-        return b;
     }
 }
