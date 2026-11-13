@@ -19,24 +19,38 @@ public static class InputValidator
 
     static bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 
-    /// <summary>One warning per material whose shortest loaded supply cycle (SupplyFrom -> [Buffer] -> SupplyTo route length / SpeedLoaded
-    /// + LoadTime + UnloadTime + ExtraTime) is longer than the time one container lasts (TaktTime × UnitsPerContainer / UnitsPerCycle):
-    /// the logic keeps at most one call per material in flight, so no vehicle count can keep up. supplyLength = route length per material
-    /// in meters, like SpeedLoaded (see GroupClusters.SupplyLength); materials without a length are skipped.</summary>
+    /// <summary>Two kinds of warning on the shortest loaded supply cycle (SupplyFrom -> [Buffer] -> SupplyTo route length / SpeedLoaded + LoadTime +
+    /// UnloadTime + ExtraTime) against the time one container lasts (TaktTime × UnitsPerContainer / UnitsPerCycle). Per material, "호출 임계 부족":
+    /// the cycle uses more containers than CallThreshold, whatever the vehicle count. Per group, "대수 부족": the sum over its materials of
+    /// cycle / (lasts × Capacity) vehicles, rounded up, is above MaxCount (loaded leg only). A Cycle group is skipped. supplyLength = route length per
+    /// material in meters, like SpeedLoaded (see GroupClusters.SupplyLength); materials without a length are skipped.</summary>
     public static List<Finding> SupplyCapacity(ProjectInput input, IReadOnlyDictionary<string, double> supplyLength)
     {
         var f = new List<Finding>();
+        string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+        var need = new Dictionary<string, double>();
         for (int i = 0; i < input.Materials.Count; i++)
         {
             var m = input.Materials[i];
             var g = input.Groups.FirstOrDefault(x => x.Group == m.Group);
-            var t = g == null ? null : input.AgvTypes.FirstOrDefault(x => x.Type == g.Type);
+            if (g == null || g.IsCycle) continue;
+            var t = input.AgvTypes.FirstOrDefault(x => x.Type == g.Type);
             var r = input.Routes.FirstOrDefault(x => x.Material == m.Material);
-            if (t == null || r == null || !(t.SpeedLoaded > 0) || !(m.UnitsPerCycle > 0) || !supplyLength.TryGetValue(m.Material, out var len)) continue;
-            double cycle = len / t.SpeedLoaded + t.LoadTime + t.UnloadTime + r.ExtraTime, limit = m.TaktTime * m.UnitsPerContainer / m.UnitsPerCycle;
-            if (cycle > limit)
-                f.Add(new Finding(FindingCode.InputWarning, $"자재 {m.Material}: 한 사이클 공급 상한 초과 — 대수와 무관 (최소 공급 사이클 {cycle.ToString("0.#", CultureInfo.InvariantCulture)}초 > 용기 1개 소비 {limit.ToString("0.#", CultureInfo.InvariantCulture)}초)",
+            if (t == null || r == null || !(t.SpeedLoaded > 0) || !(m.UnitsPerCycle > 0) || !(m.TaktTime * m.UnitsPerContainer > 0) || !supplyLength.TryGetValue(m.Material, out var len)) continue;
+            double cycle = len / t.SpeedLoaded + t.LoadTime + t.UnloadTime + r.ExtraTime, lasts = m.TaktTime * m.UnitsPerContainer / m.UnitsPerCycle;
+            need[g.Group] = (need.TryGetValue(g.Group, out var acc) ? acc : 0) + cycle / (lasts * Math.Max(1, t.Capacity));
+            if (cycle / lasts > m.CallThreshold)
+                f.Add(new Finding(FindingCode.InputWarning, $"자재 {m.Material}: 호출 임계 부족 — 대수와 무관 (공급 사이클 {N(cycle)}초 동안 {N(cycle / lasts)}용기 소비 > 호출 임계 {N(m.CallThreshold)}용기)",
                     default(Point2), $"Materials!{(m.Row > 0 ? m.Row : i + 3)}"));
+        }
+        for (int i = 0; i < input.Groups.Count; i++)
+        {
+            var g = input.Groups[i];
+            if (!need.TryGetValue(g.Group, out var v)) continue;
+            int min = (int)Math.Ceiling(v - 1e-9);
+            if (min > g.MaxCount)
+                f.Add(new Finding(FindingCode.InputWarning, $"그룹 {g.Group}: 대수 부족 — 최소 {min}대 필요 > 최대 {g.MaxCount}대 (적재 구간만 계산)",
+                    default(Point2), $"AGV_Groups!{(g.Row > 0 ? g.Row : i + 3)}"));
         }
         return f;
     }
@@ -156,11 +170,11 @@ public static class InputValidator
             if (cps != null)
                 foreach (var cp in g.StandbyCPs.Where(c => !cps.Contains(c))) Err("AGV_Groups", g.Row, i, $"StandbyCP '{cp}'이(가) 레이아웃에 없습니다.");
             var mode = g.SupplyMode.Trim();
-            if (mode.Length > 0 && !new[] { "Call", "Cycle" }.Contains(mode, StringComparer.OrdinalIgnoreCase)) Err("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'의 공급 방식 '{mode}'은(는) Call 또는 Cycle입니다.");
+            if (mode.Length > 0 && !new[] { "호출", "순환", "Call", "Cycle" }.Contains(mode, StringComparer.OrdinalIgnoreCase)) Err("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'의 공급 방식 '{mode}'은(는) 호출 또는 순환입니다.");
             if (!g.IsCycle) continue; // keep this the last statement of the loop body
             // a Cycle group circles one material's route (all its station materials) without being called: no standby, no finish
             int n = input.Materials.Where(m => m.Group == g.Group).Select(m => m.SourceName).Distinct().Count();
-            if (n != 1) Err("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'은(는) 순환(Cycle)인데 자재가 {n}개입니다. 순환 그룹에는 자재 하나만 둡니다.");
+            if (n != 1) Err("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'은(는) 순환인데 자재가 {n}개입니다. 순환 그룹에는 자재 하나만 둡니다.");
             if (g.StandbyCPs.Count > 0) Warn("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'은(는) 순환이라 대기 CP를 쓰지 않습니다.");
             if (!string.IsNullOrEmpty(g.FinishCP)) Warn("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'은(는) 순환이라 완료 CP를 쓰지 않습니다.");
         }
@@ -170,16 +184,15 @@ public static class InputValidator
             Blank("Materials", m.Row, i, "Material", m.Material);
             Blank("Materials", m.Row, i, "Group", m.Group);
             if (m.Source.Length > 0 && input.Materials.Where((x, k) => k != i && x.Material == m.Material).Any()) Err("Materials", m.Row, i, $"공정 자재 이름 '{m.Material}'이(가) 다른 자재 이름과 같습니다.");
-            // a conveyor or an Output flow serves one place: the Materials row may not list several unload CPs
+            // a conveyor or an 출하 (Output) flow serves one place: the Materials row may not list several unload CPs
             if ((m.ConveyorFed || m.IsOutput) && m.Source.Length > 0 && FirstOfRow(i) && input.Materials.Count(x => x.SourceName == m.SourceName) > 1)
-                Err("Materials", m.Row, i, $"자재 '{m.SourceName}'은(는) 컨베이어/반출 자재라 하차 CP를 하나만 씁니다.");
+                Err("Materials", m.Row, i, $"자재 '{m.SourceName}'은(는) 컨베이어/출하 자재라 하차 CP를 하나만 씁니다.");
             if (m.Material.Length > 0 && !IsAmText(m.Material)) Err("Materials", m.Row, i, $"자재 이름 '{m.Material}'은(는) AutoMod에서 쓸 수 없습니다(영문·숫자·기호만, 한글·공백·따옴표·역슬래시 불가).");
             if (m.Material.Length > 0 && !input.Routes.Any(r => r.Material == m.Material)) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 Routes 행이 없습니다.");
             if (m.Group.Length > 0 && !groups.Contains(m.Group)) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 Group '{m.Group}'이(가) AGV_Groups에 없습니다.");
             foreach (var (col, v) in new[] { ("LoadLength", m.LoadLength), ("LoadWidth", m.LoadWidth), ("LoadHeight", m.LoadHeight) })
                 if (v.HasValue && !(v.Value > 0)) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 {col}은(는) 0보다 커야 합니다(비우면 형태별 기본값).");
-            if (MaterialFlows.Normalize(m.Flow) == null) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 Flow '{m.Flow}'은(는) 알 수 없습니다. (Supply = 공급, Output = 빈 용기 공급 + 풀 용기 반출)");
-            else if (m.IsOutput && !m.EmptyReturn) Warn("Materials", m.Row, i, $"자재 '{m.Material}'은(는) Output(반출)인데 ReturnFromCP/ReturnToCP가 없어 풀 용기를 가져가지 않습니다. 풀 용기를 내려놓을 곳(창고·다음 공정)을 ReturnToCP에 넣으세요.");
+            if (MaterialFlows.Normalize(m.Flow) == null) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 Flow '{m.Flow}'은(는) 알 수 없습니다. (공급 / 출하)");
             var form = MaterialForms.Normalize(m.Form);
             if (form == null) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 Form '{m.Form}'은(는) 알 수 없습니다. ({string.Join(" / ", MaterialForms.All)})");
             else

@@ -266,6 +266,11 @@ public class GeometryTests
         var plain = LogicGeneratorTests(); plain.Materials[0] = plain.Materials[0] with { Flow = "Supply" };
         Assert.Equal(InputSignature.Compute(LogicGeneratorTests()), InputSignature.Compute(plain));
         Assert.Equal(MaterialFlows.Output, MaterialFlows.Normalize(" OUTPUT ")); Assert.Equal(MaterialFlows.Supply, MaterialFlows.Normalize("")); Assert.Null(MaterialFlows.Normalize("반출"));
+        Assert.Equal(MaterialFlows.Output, MaterialFlows.Normalize("출하")); Assert.Equal(MaterialFlows.Supply, MaterialFlows.Normalize(" 공급 "));
+        var kor = LogicGeneratorTests(); kor.Materials[0] = kor.Materials[0] with { Flow = "출하" };
+        Assert.Equal(InputSignature.Compute(p), InputSignature.Compute(kor)); // 출하 = Output
+        Assert.True(new AgvGroup("G", "T", 1, 1, new List<string>(), "Nearest", SupplyMode: "순환").IsCycle);
+        Assert.True(new AgvGroup("G", "T", 1, 1, new List<string>(), "Nearest", SupplyMode: " cycle ").IsCycle);
     }
 
     static ProjectInput LogicGeneratorTests()

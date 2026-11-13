@@ -888,7 +888,7 @@ tr.over td{background:var(--red-b)}tr.under td{color:var(--sub2)}
     /// <summary>Parts per container of a material from the input; NaN when unknown.</summary>
     /// <summary>The material is an Output flow (Materials.Flow): its supply is an empty container brought and the full one taken away.</summary>
     internal static bool IsOutput(JobView v, MaterialView m) => v.Input?.Materials.FirstOrDefault(x => x.Material == m.Name)?.IsOutput == true;
-    /// <summary>The material's name in result tables, with "(반출)" for an Output flow.</summary>
+    /// <summary>The material's name in result tables, with "(출하)" for an Output flow.</summary>
     internal static string MatLabel(JobView v, MaterialView m) => m.Name;
     internal static bool AnyOutput(JobView v) => v.Input?.Materials.Any(m => m.IsOutput) == true;
 
@@ -955,7 +955,7 @@ tr.over td{background:var(--red-b)}tr.under td{color:var(--sub2)}
                     $"<td class=\"num\">{(t.SpeedLoadedCurve > 0 ? F(t.SpeedLoadedCurve!.Value) : "직선과 같음")}</td><td class=\"num\">{(t.SpeedEmptyCurve > 0 ? F(t.SpeedEmptyCurve!.Value) : "직선과 같음")}</td></tr>");
             sb.Append("</table></div></div>");
             sb.Append("<div class=\"box\"><h2>자재</h2><div class=\"scroll\"><table><tr><th>자재</th><th>그룹</th><th>흐름</th><th>형태</th><th>T/T(초)</th><th>용기당 수량(개)</th><th>호출 임계(용기)</th></tr>");
-            foreach (var m in inp.Materials) sb.Append($"<tr><td>{H(m.Material)}</td><td>{H(m.Group)}</td><td>{(m.IsOutput ? "반출(Output)" : "공급")}</td><td>{H(m.Form.Length == 0 ? "Box" : m.Form)}</td><td class=\"num\">{F(m.TaktTime)}</td><td class=\"num\">{F(m.UnitsPerContainer)}</td><td class=\"num\">{F(m.CallThreshold)}</td></tr>");
+            foreach (var m in inp.Materials) sb.Append($"<tr><td>{H(m.Material)}</td><td>{H(m.Group)}</td><td>{(m.IsOutput ? "출하" : "공급")}</td><td>{H(m.Form.Length == 0 ? "Box" : m.Form)}</td><td class=\"num\">{F(m.TaktTime)}</td><td class=\"num\">{F(m.UnitsPerContainer)}</td><td class=\"num\">{F(m.CallThreshold)}</td></tr>");
             sb.Append("</table></div>");
             if (inp.DisabledMaterials.Count > 0) sb.Append($"<p class=\"muted\">미사용 자재: {H(string.Join(", ", inp.DisabledMaterials))}</p>");
             sb.Append("</div>");
