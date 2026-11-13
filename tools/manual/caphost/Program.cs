@@ -27,9 +27,13 @@ static class Program
         var causes = JobServerClient.ParseCauses(File.ReadAllText(args[2]));
         try
         {
-            var heights = new[] { 830, 1500, 330, 820, 960, 620, 520 };
-            var names = new[] { "palette-path", "palette-cp", "palette-traffic", "palette-3d", "palette-check", "palette-find", "palette-cause" };
-            for (int t = 0; t < names.Length; t++) Palette(names[t], t, heights[t], analyses, causes);
+            // name, work step (1..7, 8 = 3D), list tab to unfold (-1 none; 0 문제, 1 찾기, 2 그룹, 3 루트, 4 원인), as PaletteHost takes them
+            var screens = new[]
+            {
+                ("palette-prep", 1, -1), ("palette-path", 2, -1), ("palette-cp", 3, -1), ("palette-traffic", 4, -1), ("palette-check", 5, 0), ("palette-input", 6, -1),
+                ("palette-run", 7, -1), ("palette-3d", CommandTable.Step3D, -1), ("palette-find", 2, 1), ("palette-group", 3, 2), ("palette-route", 6, 3), ("palette-cause", 7, 4),
+            };
+            foreach (var (name, step, list) in screens) Palette(name, step, list, 760, analyses, causes);
             Dialog("dlg-settings", new SettingsDialog(@"D:\ASH예제\ash.settings.tsv", new ASH.Core.Settings.ProjectSettings(), "http://ash-server:8082"));
             var pick = ASH.Core.Analysis.SendChoice.Default(analyses, "ASH예제", "example", null);
             Dialog("dlg-send", new SendDialog("ASH 서버로 보내기", "서버 대기 0건", "보내기", analyses, pick));
@@ -57,16 +61,18 @@ static class Program
         d.Dispose();
     }
 
-    static void Palette(string name, int tab, int height, IReadOnlyList<AnalysisSummary> analyses, CauseReply causes)
+    static void Palette(string name, int step, int list, int height, IReadOnlyList<AnalysisSummary> analyses, CauseReply causes)
     {
         var f = new Form { ClientSize = new Size(300, height), FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Location = new Point(-3000, 0), ShowInTaskbar = false };
         var c = new AgvPaletteControl { Dock = DockStyle.Fill };
         f.Controls.Add(c);
         Fill(causes);
-        if (tab != 6) PaletteStatus.Set("준비");
+        if (list != 4) PaletteStatus.Set("준비");
         f.Shown += (s, e) =>
         {
-            foreach (Control x in c.Controls) if (x is TabControl t) t.SelectedIndex = tab;
+            c.ShowStep(step);
+            c.ShowList(list, fill: false); // Fill's check and causes unfold lists by themselves; no ZWCAD here to fill one
+
             Application.DoEvents();
             using var bmp = new Bitmap(c.Width, c.Height);
             c.DrawToBitmap(bmp, new Rectangle(0, 0, c.Width, c.Height));
