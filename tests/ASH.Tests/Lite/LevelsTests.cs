@@ -731,6 +731,32 @@ public class LevelsTests
     }
 
     [Fact]
+    public void Progress_Climbs_From_0_To_The_End_Of_Each_Phase()
+    {
+        // robots placed three times, so the blob step streams the children and the sheet places them
+        var d = Drawing(4, new Geo3[] { L3(0, 0, 50_000, 0) }, Robot(0, 0, 3000));
+        for (int i = 0; i < 3; i++) Use(d, 0, 1, Move(10_000 * i, 5_000));
+        var heard = new List<(int Level, int P)>();
+        int level = -1;
+        var b = new LiteBuild(d) { Progress = p => heard.Add((level, p)) };
+        Assert.NotNull(LiteJob.Measure(b, default, k => level = k));
+        for (int k = 0; k <= LiteLevels.Max; k++)
+        {
+            var ps = heard.Where(h => h.Level == k).Select(h => h.P).ToList();
+            Assert.Equal(LiteBuild.Cleaning * 1000, ps[0]);
+            Assert.Equal(LiteBuild.Measuring * 1000 + 999, ps.Last());
+            Assert.True(ps.Zip(ps.Skip(1), (a, c) => a < c).All(x => x), $"level {k}: " + string.Join(",", ps));
+            if (k >= 2) Assert.Contains(ps, p => p > 0 && p < 999); // the blob step: a step inside cleaning, not only its ends
+        }
+        heard.Clear();
+        b.Histogram();
+        b.Write(new StringWriter(), 4);
+        var rest = heard.Select(h => h.P).ToList();
+        Assert.Equal(new[] { 2000, 2999, 3000, 3999 }, rest.Where(p => p % 1000 == 0 || p % 1000 == 999));
+        Assert.True(rest.Zip(rest.Skip(1), (a, c) => a < c).All(x => x));
+    }
+
+    [Fact]
     public void Auto_Is_The_First_Level_That_Fits_Whatever_ChooseLevel_Measures()
     {
         long T = LiteLevels.TargetBytes;

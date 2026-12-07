@@ -36,6 +36,9 @@ public sealed class AgvPalette
                 _control = control;
                 PluginLog.Write("palette created");
                 NextStepsPanel.Recount(); // the step marks of the open drawing, without waiting for an ASH command
+                // Dock only takes effect once the set is visible; done once per session so a user-moved palette stays put
+                set.Visible = true;
+                set.Dock = DockSides.Left;
             }
             _set.Visible = true;
         }
