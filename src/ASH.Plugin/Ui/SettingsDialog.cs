@@ -30,7 +30,7 @@ public sealed class SettingsDialog : Form
         ("Scale", "도면 단위 → m 배율", "도면 1단위가 몇 m인지. mm 도면 0.001, m 도면 1", Slot.Short, "", ""),
         ("OriginX", "원점 X", "이 도면 좌표(도면 단위)가 모델의 (0, 0)이 됩니다", Slot.Left, "", ""),
         ("OriginY", "원점 Y", "이 도면 좌표(도면 단위)가 모델의 (0, 0)이 됩니다", Slot.Right, "", ""),
-        ("ArrowSize", "방향표 길이", "경로 방향 화살표 크기. 다음 경로 편집 때 반영됩니다", Slot.Left, "m", ""),
+        ("ArrowSize", "방향표 길이", "경로 방향 화살표 크기. 방향표 크기·전체 갱신 때 모두 반영, 그 전에는 새로 그리거나 바꾼 경로부터", Slot.Left, "m", ""),
         ("JoinGap", "경로 자동 연결", "그린 경로 끝이 이 거리 안이면 붙임. 0 = 끔", Slot.Right, "m", ""),
         (null, "교통제어 자동 생성", "", Slot.Wide, "", ""),
         ("VehicleLength", "차량 길이", "block 크기·합치기 판단에 씁니다", Slot.Left, "m", ""),

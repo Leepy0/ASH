@@ -75,7 +75,11 @@ public static class DrawingWriter
         foreach (var h in removeIds)
         {
             var id = FromHandle(db, h);
-            if (!id.IsNull && !id.IsErased) tr.GetObject(id, OpenMode.ForWrite).Erase();
+            if (id.IsNull || id.IsErased) continue;
+            var e = tr.GetObject(id, OpenMode.ForWrite);
+            // its arrows sit at its segment midpoints: they go with it in the command's arrow refresh
+            if (_changes != null && e is Entity en && DrawingReader.Segments(en) is { } segs) _changes.Gone.AddRange(segs.Select(Mid));
+            e.Erase();
         }
         var added = new List<ObjectId>();
         foreach (var p in add)
@@ -84,10 +88,35 @@ public static class DrawingWriter
             var id = Append(db, tr, pl);
             XData.WritePath(pl, p.Name, false, (p.IsSpur, p.IsTwoWay, p.IsCrab), tr);
             p.Id = pl.Handle.ToString();
+            _changes?.Added.Add(p.Id);
             added.Add(id);
         }
         return added;
     }
+
+    /// <summary>Paths a command added and the arrow positions of the ones it erased (by <see cref="ReplacePaths"/>), so only their arrows are redrawn.</summary>
+    internal sealed class ArrowChanges
+    {
+        public readonly List<string> Added = new List<string>();
+        public readonly List<Point2> Gone = new List<Point2>();
+    }
+
+    static ArrowChanges? _changes;
+
+    /// <summary>Starts collecting ReplacePaths' changes for one command (PathCommands.Run); null stops.</summary>
+    internal static void TrackArrows(ArrowChanges? changes) => _changes = changes;
+
+    /// <summary>Redraws the arrows of the paths changed since tracking started (plus extra handles and positions), then starts over. No change: nothing.</summary>
+    internal static void RefreshChangedArrows(Database db, Transaction tr, IEnumerable<string>? alsoHandles = null, IEnumerable<Point2>? alsoAt = null)
+    {
+        var handles = (_changes?.Added ?? new List<string>()).Concat(alsoHandles ?? Enumerable.Empty<string>()).Distinct().ToList();
+        var gone = (_changes?.Gone ?? new List<Point2>()).Concat(alsoAt ?? Enumerable.Empty<Point2>()).ToList();
+        _changes?.Added.Clear();
+        _changes?.Gone.Clear();
+        if (handles.Count > 0 || gone.Count > 0) RefreshDirectionArrows(db, tr, handles, gone);
+    }
+
+    static Point2 Mid(Segment s) => s.PointAt(s.Length / 2);
 
     public static Polyline ToPolyline(LayoutPath p)
     {
@@ -129,16 +158,20 @@ public static class DrawingWriter
         foreach (var c in layout.Conveyors) InsertArrows(db, tr, c.Segments, Conventions.DirBlockName);
     }
 
-    /// <summary>The arrows of the given paths only, for edits that keep a path's geometry (type, direction): its arrows sit at its segment midpoints,
-    /// so the ones there are replaced and every other arrow stays. Handles that are no path any more are skipped.</summary>
+    /// <summary>The arrows of the given paths and conveyors only: their arrows sit at their segment midpoints, so the ones there (and at alsoAt, where
+    /// erased paths had theirs) are replaced and every other arrow stays. Handles that are no path or conveyor any more are skipped.</summary>
     public static void RefreshDirectionArrows(Database db, Transaction tr, IReadOnlyCollection<string> pathHandles, IEnumerable<Point2>? alsoAt = null)
     {
         var paths = new List<LayoutPath>();
+        var convs = new List<LayoutConveyor>();
         foreach (var h in pathHandles)
-            if (FromHandle(db, h) is { IsNull: false, IsErased: false } id && tr.GetObject(id, OpenMode.ForRead) is Entity e
-                && Conventions.PathLayers.Any(l => DrawingReader.Eq(e.Layer, l)) && DrawingReader.ReadPath(e, Conventions.KindOfLayer(e.Layer)) is { } p)
-                paths.Add(p);
-        var mids = paths.SelectMany(p => p.Segments).Select(s => s.PointAt(s.Length / 2)).Concat(alsoAt ?? Enumerable.Empty<Point2>()).ToList();
+        {
+            if (!(FromHandle(db, h) is { IsNull: false, IsErased: false } id) || !(tr.GetObject(id, OpenMode.ForRead) is Entity e)) continue;
+            if (Conventions.PathLayers.Any(l => DrawingReader.Eq(e.Layer, l)) && DrawingReader.ReadPath(e, Conventions.KindOfLayer(e.Layer)) is { } p) paths.Add(p);
+            else if (e is Polyline cpl && (DrawingReader.Eq(e.Layer, Conventions.LayerConv) || DrawingReader.Eq(e.Layer, Conventions.Layer3dConv))
+                && DrawingReader.ReadConveyor(cpl, DrawingReader.Eq(e.Layer, Conventions.Layer3dConv)) is { } c) convs.Add(c);
+        }
+        var mids = paths.SelectMany(p => p.Segments).Concat(convs.SelectMany(c => c.Segments)).Select(Mid).Concat(alsoAt ?? Enumerable.Empty<Point2>()).ToList();
         if (mids.Count == 0) return;
         double tol = 1e-6 * DrawingUnits.PerMeter;
         foreach (var id in DrawingReader.ModelSpace(db, tr, OpenMode.ForRead))
@@ -149,6 +182,7 @@ public static class DrawingWriter
                 br.Erase();
             }
         foreach (var p in paths) InsertArrows(db, tr, p.Segments, Conventions.DirBlockFor(p.IsSpur, p.IsTwoWay, p.IsCrab));
+        foreach (var c in convs) InsertArrows(db, tr, c.Segments, Conventions.DirBlockName);
     }
 
     static void InsertArrows(Database db, Transaction tr, IEnumerable<Segment> segs, string block)

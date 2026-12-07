@@ -244,6 +244,7 @@ AutoMod 12.6이 있는 PC 필요(T16-2, T16-4), T16-5는 AutoMod가 없는 PC와
 | C10 내보내기 → `agv.asy`에 무제한 CP가 `..._capinf` CP 종류로 나오고 `cap 2147483647`. traffic CP는 기존대로 cap 1 | | | |
 | C11 "Settings 열기"는 이제 "검증·내보내기" 탭의 "설정" 구역에 있음(교통제어 탭에는 없음) | | | |
 | C12 `AGVARROW` → 현재 길이를 보여 주고 값을 입력하면 설정 파일에 저장되고 방향표가 바로 바뀜. Enter만 누르면 그대로 다시 그림. 경로 탭의 "방향표 크기·갱신" 버튼, 리본 "경로" 패널의 "방향표 크기" | | | |
+| C12a 큰 도면에서 `AGVSPLIT`·`AGVJOIN`·`AGVFILLET`·`AGVOFFSET`·`AGVARRAY`·`AGVCONNECT`·`AGVCONVERT`·`AGVTIDY` → 바뀐 경로의 화살표만 새로 생기고, 지워진 경로의 화살표는 사라지며, 다른 경로 화살표는 그대로(반응 빠름). 경로를 그립으로 늘린 뒤 `AGVARROWALL`(메뉴 편집 "방향표 전체 갱신") → 모든 화살표가 제자리에 다시 놓임 | | | |
 
 ## 서울 시간 · STATION 삭제 · 필렛 반경 (0.7.1)
 

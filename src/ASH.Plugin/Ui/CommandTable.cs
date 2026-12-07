@@ -59,6 +59,7 @@ public static class CommandTable
         new(2, "선→경로 변환", GlyphKind.Convert, "AGVCONVERT", CmdRole.Menu, "편집", separator: true),
         new(2, "배열 복제", GlyphKind.Array, "AGVARRAY", CmdRole.Menu, "편집"),
         new(2, "방향표 크기", GlyphKind.ArrowSize, "AGVARROW", CmdRole.Menu, "편집", separator: true),
+        new(2, "방향표 전체 갱신", GlyphKind.ArrowSize, "AGVARROWALL", CmdRole.Menu, "편집"),
         new(2, "종류 변경", GlyphKind.PathType, "AGVPTYPE", CmdRole.Menu, "종류"),
         // type brush: the type goes to AGVPBRUSH as its keyword answer (O/T/S/C)
         new(2, "붓 · 단방향", GlyphKind.Brush, "AGVPBRUSH O", CmdRole.Menu, "종류", separator: true),
