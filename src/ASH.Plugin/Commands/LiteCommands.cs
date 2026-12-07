@@ -70,14 +70,20 @@ public sealed class LiteCommands
 
         Say($"{cmd}: 도면 읽는 중… (원본은 바꾸지 않습니다)");
         var log = new LiteReadLog();
-        var blocks = Read(doc, insUnits, log, Say);
+        LiteBlocks? blocks;
+        using (PluginLog.Time(cmd + " 읽기")) blocks = Read(doc, insUnits, log, Say);
         if (blocks == null) { Say(cmd + " 취소"); return; }
         if (blocks.Defs.All(d => d.Geo.Count == 0)) { Say($"{cmd}: 모델 공간에 남길 선·곡선이 없습니다."); return; }
 
+        void Timing(string line) => PluginLog.Write($"시간 {cmd} {line}");
+        LiteBuild? reuse = null;
         if (adjust)
         {
-            // every level, for the exclusions as saved: the dialog shows them as they are, they do not follow the ticks
-            var measured = Pump(cmd, "측정 중", Say, (ct, k, p) => LiteJob.Measure(new LiteBuild(blocks, settings) { Progress = p }, ct, k));
+            // every level, for the exclusions as saved: the dialog shows them as they are, they do not follow the ticks. Its cleanings are kept for the write below.
+            var measuredBuild = new LiteBuild(blocks, settings) { KeepRuns = true, Log = Timing };
+            var measuredExcluded = new HashSet<string>(settings.ExcludeLayers, StringComparer.Ordinal);
+            bool measuredNoBlobs = settings.NoBlobs;
+            var measured = Pump(cmd, "측정 중", Say, (ct, k, p) => { measuredBuild.Progress = p; return LiteJob.Measure(measuredBuild, ct, k); });
             if (measured == null) { Say(cmd + " 취소"); return; }
             var excluded = new HashSet<string>(settings.ExcludeLayers, StringComparer.Ordinal);
             var rows = blocks.Layers.Where(kv => !LiteLayers.IsAsh(kv.Key)).OrderBy(kv => kv.Key, StringComparer.Ordinal)
@@ -87,13 +93,16 @@ public sealed class LiteCommands
             settings.Level = dlg.Level;
             settings.NoBlobs = dlg.NoBlobs;
             settings.SetExcluded(rows.Where(r => r.State.Length == 0).Select(r => r.Name), dlg.ExcludedLayers); // off, frozen and absent layers keep their saved exclusion
+            // same layers left out and same outlines: the measured cleanings and sizes are the ones the write needs, whatever level was picked
+            if (measuredExcluded.SetEquals(settings.ExcludeLayers) && measuredNoBlobs == settings.NoBlobs) reuse = measuredBuild;
         }
 
         var files = new LiteFiles(dwg, File.Exists(dwg) ? new FileInfo(dwg).Length : 0, dxfPath, reportPath, settingsPath);
-        var build = new LiteBuild(blocks, settings);
+        var build = reuse ?? new LiteBuild(blocks, settings) { Log = Timing };
         var o = Pump(cmd, "정리 중", Say, (ct, k, p) => { build.Progress = p; return LiteJob.Run(build, log, files, saveSettings, clock, ct, k); });
         if (o.Cancelled) { Say(cmd + " 취소"); return; }
         if (o.Failed != null) { Say($"{cmd}: {o.Failed}에 쓰지 못했습니다(다른 프로그램이 열고 있나요?): {o.Why}"); return; }
+        Timing($"전체: {clock.ElapsedMilliseconds} ms");
 
         var r = o.Result!;
         var s = o.Stats!;

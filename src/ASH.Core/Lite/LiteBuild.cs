@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -39,8 +40,12 @@ public sealed class LiteRun
     public LiteStats Stats { get; } = new();
     /// <summary>Budget hits. Per node whose blob step gave up: its own geometry was judged alone, its children all stayed, the output is whole. One more when the sheet stopped placing (Stats.Partial).</summary>
     public int Truncated { get; internal set; }
-    /// <summary>The file of this run: what writing needs, made once.</summary>
+    /// <summary>The file of this run: what writing needs, made once (and again, after <see cref="LiteBuild.KeepRuns"/> put the run aside).</summary>
     internal LiteSheet? Sheet;
+    /// <summary>The measured size of the file, kept apart from Sheet so a run put aside still knows it; -1 until measured.</summary>
+    internal long Size = -1;
+    /// <summary>The sheet's budget hit is counted in Truncated once, however often the sheet is made.</summary>
+    internal bool SheetCut;
     internal LiteRun(LiteThresholds t) => Thresholds = t;
 }
 
@@ -94,6 +99,17 @@ public sealed class LiteBuild
     /// Never goes down within one level (a level runs cleaning then measuring); a cached step says nothing.</summary>
     public Action<int>? Progress { get; set; }
     public const int Cleaning = 0, Measuring = 1, Density = 2, Writing = 3;
+    /// <summary>Hears "2단계 정리: 1234 ms" per step, to find where a slow run spends its time (the plugin writes it to plugin.log). May be called from the histogram's thread.</summary>
+    public Action<string>? Log { get; set; }
+
+    void Took(LiteThresholds t, string step, Stopwatch sw, string more = "") => Log?.Invoke($"{Name(t)} {step}: {sw.ElapsedMilliseconds} ms{more}");
+
+    string Name(LiteThresholds t)
+    {
+        for (int i = 0; i <= LiteLevels.Max; i++)
+            if (Thresholds(i) == t) return i + "단계";
+        return "임의 기준";
+    }
 
     long _done, _cap, _total, _tick;
     int _phase, _said;
@@ -146,6 +162,22 @@ public sealed class LiteBuild
     readonly HashSet<string> _exclude;
     readonly SortedDictionary<int, long> _sizes = new();
     LiteRun? _last;
+    Dictionary<LiteThresholds, LiteRun>? _runs;
+
+    /// <summary>Keeps the cleaning of every set of thresholds run, not only the last, so measuring all levels (AGVLITEX) and then writing one cleans none twice. A run put aside
+    /// drops its sheet (the placed instances, the large part) and keeps its nodes and size; the sheet is made again if that run is written.</summary>
+    public bool KeepRuns
+    {
+        get => _runs != null;
+        set => _runs = value ? _runs ?? new Dictionary<LiteThresholds, LiteRun>() : null;
+    }
+
+    void PutAside()
+    {
+        if (_runs == null || _last == null) return;
+        _runs[_last.Thresholds] = _last;
+        _last.Sheet = null;
+    }
 
     public LiteBuild(LiteBlocks src, IEnumerable<string>? exclude = null) : this(src, new LiteSettings { ExcludeLayers = (exclude ?? Array.Empty<string>()).ToList() }) { }
 
@@ -171,6 +203,13 @@ public sealed class LiteBuild
     public LiteRun Run(LiteThresholds t)
     {
         if (_last != null && _last.Thresholds == t) return _last;
+        if (_runs != null && _runs.TryGetValue(t, out var kept))
+        {
+            PutAside();
+            return _last = kept;
+        }
+        PutAside();
+        var sw = Stopwatch.StartNew();
         var run = new LiteRun(t);
         var defs = _src.Defs;
         int n = defs.Count;
@@ -223,6 +262,7 @@ public sealed class LiteBuild
                 Process(nd, run, i => !cut.Contains((nd.Def, i)), (def, tilted, linear) => nodes[(def, tilted, linear)]);
             }
         Reach(plan, plan);
+        Took(t, "정리", sw, $" (노드 {run.Nodes.Count:N0}개)");
         return _last = run;
     }
 
@@ -291,7 +331,8 @@ public sealed class LiteBuild
         }
 
         var streams = uses.Select(u => (Func<IEnumerable<LiteEntity>>)(() => Place(u.Child, u.Placement, u.Layer == "0" ? null : u.Layer, tol, 1))).ToList();
-        own = Blobs.Replace(own, streams, out var keptChildren, t, nd.ScaleMax, run.Stats, nd, Budget);
+        var boxes = uses.Select(u => Map(u.Child.Box, u.Placement)).ToList(); // a node's box holds everything Place streams of it
+        own = Blobs.Replace(own, streams, out var keptChildren, t, nd.ScaleMax, run.Stats, nd, Budget, boxes);
         if (keptChildren == null) run.Truncated++;
         nd.Own = own;
         nd.Uses = keptChildren == null ? uses : keptChildren.Select(i => uses[i]).ToList();
@@ -365,7 +406,11 @@ public sealed class LiteBuild
     public long Total(int level) => _sizes[level] = Total(Thresholds(level));
 
     /// <summary>The size of the file with the duplicates still in: an upper bound of what Write writes, and exact when there are none.</summary>
-    public long Total(LiteThresholds t) => Measured(Run(t)).Size;
+    public long Total(LiteThresholds t)
+    {
+        var run = Run(t);
+        return run.Size >= 0 ? run.Size : run.Size = Measured(run).Size;
+    }
 
     /// <summary>Per original layer, everything placed, duplicates included: count and bytes as written.</summary>
     public Dictionary<string, (int Count, long Bytes)> Estimate(LiteThresholds t) => Measured(Run(t)).Tally;
@@ -392,18 +437,23 @@ public sealed class LiteBuild
 
     /// <summary>Line length per 1 m cell of the raw drawing (R5's grid), hidden layers left out (R8): before any cleaning, streamed, never stored. Runs apart from every level.
     /// Past Budget chords and instances the walk stops and the result says Cut.</summary>
-    public LiteStat.Hist Histogram()
+    public LiteStat.Hist Histogram() => Histogram(Cancel, true);
+
+    /// <summary>As above, stopped by ct. progress = false says nothing and changes nothing in this object, so it can run on another thread beside cleaning and measuring (LiteJob.Run).</summary>
+    public LiteStat.Hist Histogram(CancellationToken ct, bool progress)
     {
+        var sw = Stopwatch.StartNew();
         double perMm = Thresholds(0).UnitsPerMm, tol = LiteLevels.Table[0].ToleranceMm * perMm;
         long chords = 0, lines = 0;
-        Begin(Density, Expanded(Order(out var cut), cut)[_src.Root]);
-        var h = LiteStat.Histogram(Raw(_src.Root, Affine3.Identity, "0", new bool[_src.Defs.Count], 0, tol).TakeWhile(_ => chords++ < Budget)
+        if (progress) Begin(Density, Expanded(Order(out var cut), cut)[_src.Root]);
+        var h = LiteStat.Histogram(Raw(_src.Root, Affine3.Identity, "0", new bool[_src.Defs.Count], 0, tol, ct, progress).TakeWhile(_ => chords++ < Budget)
             .Select(s =>
             {
                 if (s != default) lines++;
                 return (s.Item1 / perMm, s.Item2 / perMm, s.Item3 / perMm, s.Item4 / perMm);
             }), 1000);
-        Reach(_total, _total);
+        if (progress) Reach(_total, _total);
+        Log?.Invoke($"밀도: {sw.ElapsedMilliseconds} ms");
         return h with { Cut = chords > Budget, Lines = lines };
     }
 
@@ -448,14 +498,14 @@ public sealed class LiteBuild
     }
 
     /// <summary>The chords of a definition's raw geometry under xf and of everything inserted in it, by the visibility rules of Place. A cycle is cut by the path (R9).</summary>
-    IEnumerable<(double, double, double, double)> Raw(int def, Affine3 xf, string inherit, bool[] onPath, int depth, double tol)
+    IEnumerable<(double, double, double, double)> Raw(int def, Affine3 xf, string inherit, bool[] onPath, int depth, double tol, CancellationToken ct, bool progress)
     {
-        Cancel.ThrowIfCancellationRequested();
+        ct.ThrowIfCancellationRequested();
         onPath[def] = true;
         yield return default; // an empty chord per visit: a fan-out of empty blocks has to meet the budget too
         foreach (var g in _src.Defs[def].Geo)
         {
-            Step();
+            if (progress) Step();
             var layer = g.Layer == "0" ? inherit : g.Layer;
             if (Excluded(layer)) continue;
             foreach (var s in LiteStat.Segments(new[] { Flatten.To2D(g, xf, tol, layer) }, tol)) yield return s;
@@ -464,7 +514,7 @@ public sealed class LiteBuild
         {
             var layer = u.Layer == "0" ? inherit : u.Layer;
             if (u.Def < 0 || u.Def >= onPath.Length || onPath[u.Def] || depth >= MaxDepth || Frozen(layer)) continue;
-            foreach (var s in Raw(u.Def, u.Xf.Then(xf), layer, onPath, depth + 1, tol)) yield return s;
+            foreach (var s in Raw(u.Def, u.Xf.Then(xf), layer, onPath, depth + 1, tol, ct, progress)) yield return s;
         }
         onPath[def] = false;
     }
@@ -478,6 +528,7 @@ public sealed class LiteBuild
     {
         var run = Run(t);
         var sheet = Sheet(run);
+        var sw = Stopwatch.StartNew();
         double grid = LiteThresholds.GridMm * t.UnitsPerMm;
         var seen = new HashSet<long>();
         var written = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -500,6 +551,7 @@ public sealed class LiteBuild
         }
         LiteDxfWriter.End(w);
         Reach(_total, _total);
+        Took(t, "쓰기", sw);
         var box = sheet.Box;
         var ext = box.IsEmpty ? box : new LiteBox { MinX = box.MinX - sheet.Sx, MinY = box.MinY - sheet.Sy, MaxX = box.MaxX - sheet.Sx, MaxY = box.MaxY - sheet.Sy };
         return new LiteResult(sheet.Sx, sheet.Sy, ext, written, count, deduped, dedupedBytes);
@@ -512,6 +564,7 @@ public sealed class LiteBuild
         var sheet = Sheet(run);
         if (sheet.Size >= 0) return sheet;
         if (!made) Begin(Measuring, sheet.Work);
+        var sw = Stopwatch.StartNew();
         var cw = new LiteDxfWriter.CountingWriter();
         var tally = new Dictionary<string, (int Count, long Bytes)>(StringComparer.Ordinal);
         sheet.Begin(cw);
@@ -526,6 +579,7 @@ public sealed class LiteBuild
         Reach(_total, _total);
         sheet.Tally = tally;
         sheet.Size = cw.Count;
+        Took(run.Thresholds, "크기", sw, $" ({cw.Count / 1048576.0:0.00} MB)");
         return sheet;
     }
 
@@ -541,6 +595,7 @@ public sealed class LiteBuild
     LiteSheet Sheet(LiteRun run)
     {
         if (run.Sheet != null) return run.Sheet;
+        var sw = Stopwatch.StartNew();
         var t = run.Thresholds;
         var sheet = new LiteSheet { Places = new(), Decimals = LiteDxfWriter.Precision(t.InsUnits) };
         long placed = 0;
@@ -549,7 +604,8 @@ public sealed class LiteBuild
             placed += 1 + p.Node.Own.Count; // the entities count too: they are what Entities streams
             if (placed > Budget || sheet.Places.Count >= MaxPlaces)
             {
-                run.Truncated++;
+                if (!run.SheetCut) run.Truncated++;
+                run.SheetCut = true;
                 run.Stats.Partial = true;
                 break;
             }
@@ -574,6 +630,7 @@ public sealed class LiteBuild
         if (!sheet.Box.IsEmpty) (sheet.Sx, sheet.Sy) = (Shift(sheet.Box.MinX, t.InsUnits), Shift(sheet.Box.MinY, t.InsUnits));
         sheet.Names = LiteLayers.R12Names(_src.Layers.Keys.Concat(sheet.Layers.Keys));
         sheet.Colors = _src.Layers.ToDictionary(kv => kv.Key, kv => kv.Value.Color, StringComparer.Ordinal);
+        Took(t, "배치", sw, $" (인스턴스 {sheet.Places.Count:N0}개)");
         return run.Sheet = sheet;
     }
 

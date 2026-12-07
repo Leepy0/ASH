@@ -92,6 +92,23 @@ public sealed class Blobs
         return id;
     }
 
+    /// <summary>Cells <see cref="MayLieInBlob"/> looks at, at most; a larger box is streamed as before.</summary>
+    const int MaxProbe = 4096;
+
+    /// <summary>False only when no cell of the box, or of a ring one cell wide around it (rounding), is in a selected blob: then nothing inside the box can lie in one and
+    /// <see cref="BlobOf"/> would answer -1 for it, so the caller can skip streaming it. True whenever it cannot tell (a box too large to probe).</summary>
+    public bool MayLieInBlob(LiteBox box)
+    {
+        if (box.IsEmpty) return false; // nothing placed: BlobOf of an empty stream is -1
+        double x0 = Math.Floor(box.MinX / _cell) - 1, x1 = Math.Floor(box.MaxX / _cell) + 1;
+        double y0 = Math.Floor(box.MinY / _cell) - 1, y1 = Math.Floor(box.MaxY / _cell) + 1;
+        if (!((x1 - x0 + 1) * (y1 - y0 + 1) <= MaxProbe)) return true; // also NaN and infinite boxes
+        for (long x = (long)x0; x <= (long)x1; x++)
+            for (long y = (long)y0; y <= (long)y1; y++)
+                if (_blobOf.TryGetValue((x, y), out int b) && _blobs[b].Selected) return true;
+        return false;
+    }
+
     /// <summary>The outer ring of a blob's cells on <paramref name="layer"/>.</summary>
     public LitePolyline Outline(Blob b, string layer) => Outline(b.Cells, _cell, _tol, layer);
 
@@ -197,8 +214,10 @@ public sealed class Blobs
 
     /// <summary>As above, with child instances streamed in for the occupancy (R18): each child's geometry is enumerated, never stored. A child fully inside one selected blob is dropped
     /// (its index is left out of keptChildren); one partly inside stays. Past <paramref name="budget"/> chords (a runaway fan-out, never a real drawing) the children are given up:
-    /// G runs over the own geometry alone, every child stays and keptChildren is null so the caller can report it.</summary>
-    public static List<LiteEntity> Replace(IReadOnlyList<LiteEntity> own, IReadOnlyList<Func<IEnumerable<LiteEntity>>> children, out List<int>? keptChildren, LiteThresholds t, double scaleMax, LiteStats stats, LiteNode? node, long budget)
+    /// G runs over the own geometry alone, every child stays and keptChildren is null so the caller can report it. childBoxes (optional, one per child): a box holding everything the child
+    /// streams, in the same coordinates; a child whose box touches no selected blob is kept without streaming it a second time (the answer BlobOf would give, at no cost).</summary>
+    public static List<LiteEntity> Replace(IReadOnlyList<LiteEntity> own, IReadOnlyList<Func<IEnumerable<LiteEntity>>> children, out List<int>? keptChildren, LiteThresholds t, double scaleMax, LiteStats stats, LiteNode? node, long budget,
+        IReadOnlyList<LiteBox>? childBoxes = null)
     {
         keptChildren = Enumerable.Range(0, children.Count).ToList();
         if (!(t.DenseMmPerM2 > 0)) return new List<LiteEntity>(own);
@@ -231,6 +250,7 @@ public sealed class Blobs
         keptChildren.Clear();
         for (int i = 0; i < children.Count; i++)
         {
+            if (childBoxes != null && !blobs.MayLieInBlob(childBoxes[i])) { keptChildren.Add(i); continue; }
             var took = new List<LiteEntity>();
             int id = blobs.BlobOf(Each(children[i](), took));
             if (id < 0) { keptChildren.Add(i); continue; }
