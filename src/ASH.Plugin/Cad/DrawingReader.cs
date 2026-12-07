@@ -173,6 +173,16 @@ public static class DrawingReader
     /// a mismatch falls back to the full walk for that drawing, as does no editor or a failed selection.</summary>
     internal static IEnumerable<ObjectId> ModelSpace(Database db, Transaction tr, OpenMode mode)
     {
+        if (_shared is { } sh && sh.Db == db)
+        {
+            sh.Ids ??= Scan(db, tr);
+            return sh.Ids.Where(i => !i.IsErased).ToList(); // a copy: callers append arrows and markers while they walk it
+        }
+        return Scan(db, tr);
+    }
+
+    static List<ObjectId> Scan(Database db, Transaction tr)
+    {
         var ids = _filterOff.Contains(db) ? null : Selected(db, Ash);
         if (ids != null && _checked.Add(db))
         {
@@ -186,6 +196,54 @@ public static class DrawingReader
             else PluginLog.Write($"ASH 개체 선택 필터 사용: {ids.Count}개");
         }
         return ids ?? AllModelSpace(db, tr);
+    }
+
+    /// <summary>`using (DrawingReader.ShareScans(db))` around one command: its model-space scans share one selection (ZWCAD's SelectAll walks the whole
+    /// database each time, so a path drawn on a drawing with many other objects paid for it six or more times). Objects appended to model space
+    /// meanwhile join the shared list (callers filter by layer and block anyway), erased ones drop out. A nested call for the same drawing does nothing.</summary>
+    internal static IDisposable ShareScans(Database db)
+    {
+        if (_shared != null && _shared.Db == db) return NoScope.Instance;
+        ObjectId ms;
+        using (var t = db.TransactionManager.StartOpenCloseTransaction()) ms = ((BlockTable)t.GetObject(db.BlockTableId, OpenMode.ForRead))[BlockTableRecord.ModelSpace];
+        var prev = _shared;
+        var sh = new Shared(db, ms) { Prev = prev };
+        db.ObjectAppended += sh.OnAppended;
+        _shared = sh;
+        return sh;
+    }
+
+    static Shared? _shared;
+
+    sealed class NoScope : IDisposable
+    {
+        public static readonly NoScope Instance = new NoScope();
+        public void Dispose() { }
+    }
+
+    sealed class Shared : IDisposable
+    {
+        public readonly Database Db;
+        readonly ObjectId _ms;
+        public List<ObjectId>? Ids;
+        public Shared? Prev;
+        bool _done;
+        public Shared(Database db, ObjectId ms) { Db = db; _ms = ms; }
+
+        public void OnAppended(object sender, ObjectEventArgs e)
+        {
+            // before the first scan nothing is listed yet: that scan sees the object itself
+            if (Ids != null && e.DBObject is Entity en && en.OwnerId == _ms) Ids.Add(en.ObjectId);
+        }
+
+        public void Dispose()
+        {
+            if (_done) return;
+            _done = true;
+            try { Db.ObjectAppended -= OnAppended; }
+            catch (System.Exception ex) { PluginLog.Write("ASH 개체 목록 공유 해제", ex); }
+            if (_shared == this) _shared = Prev;
+        }
     }
 
     /// <summary>Model-space objects on one layer (any layer, e.g. the one AGVCONVERT converts) by the same filter; null = walk model space instead.</summary>
