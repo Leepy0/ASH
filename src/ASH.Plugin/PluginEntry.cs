@@ -71,6 +71,7 @@ public sealed class PluginEntry : IExtensionApplication
     // workspace switch may rebuild the ribbon without an ItemInitialized we can rely on
     private static void OnSysVarChanged(object sender, ZwSoft.ZwCAD.ApplicationServices.SystemVariableChangedEventArgs e)
     {
+        if (string.Equals(e.Name, "COLORTHEME", System.StringComparison.OrdinalIgnoreCase)) { AgvRibbon.OnThemeChanged(); return; }
         if (!string.Equals(e.Name, "WSCURRENT", System.StringComparison.OrdinalIgnoreCase)) return;
         try { AgvRibbon.EnsureBuilt(); }
         catch (System.Exception ex) { Debug.WriteLine("ASH ribbon: " + ex); }

@@ -120,6 +120,11 @@ static class Program
             lines.Add($"{(ok ? "같음" : "다름")} {plan[step - 1].Title}: 팔레트 [{string.Join(", ", shown)}] / 리본 [{string.Join(", ", ribbon)}]");
         }
 
+        // the ribbon icon colour: dark and light differ, and unreadable/missing COLORTHEME falls back to dark
+        bool themes = ASH.Plugin.Ui.Theme.RibbonIcon(0) != ASH.Plugin.Ui.Theme.RibbonIcon(1) && ASH.Plugin.Ui.Theme.RibbonIcon(null) == ASH.Plugin.Ui.Theme.RibbonIcon(0);
+        same &= themes;
+        lines.Add((themes ? "같음" : "다름") + " 리본 아이콘 색: 어두움 / 밝음");
+
         // every table command is a real command, and the commands without a button are only the allowed ones
         var commands = Commands();
         var table = ASH.Plugin.Ui.CommandTable.All.Where(c => c.Cmd.Length > 0).Select(c => c.Cmd.Split(' ')[0]).Distinct().ToList();
