@@ -111,7 +111,11 @@ public sealed class PathCommands
                     ? $"\n경로 {pieces[0].Name} 추가 ({label})."
                     : $"\n경로 {pieces[0].Name} ~ {pieces[pieces.Count - 1].Name} {pieces.Count}개 추가 ({label}).");
             }
-            AutoConnect(d, tr, ed, made);
+            // arrows of the new paths only (and of the paths AutoConnect split or pulled), not a rebuild of every arrow in the drawing
+            var gone = new List<Point2>();
+            AutoConnect(d, tr, ed, made, scope: made, gone: gone);
+            ArrowScope = made;
+            ArrowGone = gone;
             return made.Count > 0;
         });
     }
@@ -311,14 +315,22 @@ public sealed class PathCommands
 
     /// <summary>Snaps the free ends of the given paths (null: every path) onto path ends or middles within the JoinGap setting; a middle is split there.
     /// Prints each connection; returns how many there were.</summary>
-    private static int AutoConnect(Database db, Transaction tr, Editor ed, ICollection<string>? ids, ICollection<string>? avoid = null)
+    /// scope/gone (optional) collect what a scoped arrow refresh needs: the added paths' handles and the removed paths' arrow positions.
+    private static int AutoConnect(Database db, Transaction tr, Editor ed, ICollection<string>? ids, ICollection<string>? avoid = null,
+        List<string>? scope = null, List<Point2>? gone = null)
     {
         var layout = DrawingReader.Read(db, tr);
         double gap = DrawingUnits.JoinGapMeters * DrawingUnits.PerMeter;
         if (!(gap > layout.Tolerance)) return 0;
         var r = PathConnect.Connect(layout.Paths, ids, gap, layout.Tolerance, avoid);
         if (r.Notes.Count == 0) return 0;
+        if (gone != null)
+        {
+            var removed = new HashSet<string>(r.Removed);
+            gone.AddRange(layout.Paths.Where(p => removed.Contains(p.Id)).SelectMany(p => p.Segments).Select(s => s.PointAt(s.Length / 2)));
+        }
         DrawingWriter.ReplacePaths(db, tr, r.Removed, r.Added);
+        scope?.AddRange(r.Added.Select(p => p.Id));
         foreach (var note in r.Notes) ed.WriteMessage("\n연결: " + note);
         return r.Notes.Count;
     }
@@ -704,6 +716,9 @@ public sealed class PathCommands
     /// <summary>A body that keeps path geometry (type, direction) sets the handles it changed: only their arrows are redrawn, not the whole drawing's.</summary>
     internal static List<string>? ArrowScope;
 
+    /// <summary>With ArrowScope: arrow positions of paths the body erased (split or replaced), whose arrows go too.</summary>
+    internal static List<Point2>? ArrowGone;
+
     internal static void Run(Document doc, string cmd, Func<Database, Transaction, bool> body, bool refreshArrows = true, double? unitsPerMeter = null)
     {
         DrawingUnits.PerMeter = unitsPerMeter ?? ExportCommands.UnitsPerMeter(doc.Editor);
@@ -713,11 +728,13 @@ public sealed class PathCommands
         try
         {
             using (doc.LockDocument())
+            using (DrawingReader.ShareScans(doc.Database)) // the body, arrows, CP layers and gap markers each scan model space: one selection for all
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
                 using (PluginLog.Time(cmd + " 준비")) InitCommands.Init(doc.Database, tr); // layers/blocks must exist before any Layer set or block insert
                 FinalStatus = null;
                 ArrowScope = null;
+                ArrowGone = null;
                 bool changed;
                 using (PluginLog.Time(cmd + " 본문")) changed = body(doc.Database, tr);
                 using (PluginLog.Time(cmd + " 그룹 목록")) RefreshCpGroups(doc.Database, tr);
@@ -725,7 +742,7 @@ public sealed class PathCommands
                 if (!changed) { Ui.PaletteStatus.Set(FinalStatus ?? $"{cmd}: 변경 없음"); FinalStatus = null; return; }
                 if (refreshArrows)
                     using (PluginLog.Time(cmd + " 화살표"))
-                        if (ArrowScope != null) DrawingWriter.RefreshDirectionArrows(doc.Database, tr, ArrowScope);
+                        if (ArrowScope != null) DrawingWriter.RefreshDirectionArrows(doc.Database, tr, ArrowScope, ArrowGone);
                         else DrawingWriter.RefreshDirectionArrows(doc.Database, tr);
                 // a CAP typed in the properties panel, or a drawing older than the CAP 1 layer
                 using (PluginLog.Time(cmd + " CP 레이어")) DrawingWriter.SyncTrafficCpLayers(doc.Database, tr);
@@ -861,6 +878,7 @@ public sealed class PathCommands
             DrawingUnits.PerMeter = UnitScale.FromSettings(ExportCommands.SavedSettings()); // the check's CP offset limit and the finder's lengths are in metres
             using (PluginLog.Time("다음 할 일"))
             using (doc.LockDocument())
+            using (DrawingReader.ShareScans(doc.Database))
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
                 var layout = DrawingReader.Read(doc.Database, tr);
