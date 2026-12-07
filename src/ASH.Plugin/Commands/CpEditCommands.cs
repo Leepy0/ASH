@@ -82,7 +82,7 @@ public sealed class CpEditCommands
             if (layout.Paths.Count == 0) { ed.WriteMessage("\n경로가 없습니다."); return false; }
             var present = CpTypes.All.Concat(layout.Cps.Select(c => c.Type).Where(t => System.Array.IndexOf(CpTypes.All, t) < 0)).Distinct().Where(t => layout.Cps.Any(c => c.Type == t)).ToList();
             var keys = new[] { "All" }.Concat(present).ToArray();
-            var type = PathCommands.Keyword(ed, $"\n번호를 다시 매길 종류 [{string.Join("/", keys)}] <All>", "All", keys);
+            var type = PathCommands.Keyword(ed, $"\n번호를 다시 매길 종류 [{string.Join("/", keys.Select(k => k == "All" ? "전체(All)" : CpTypes.Korean(k) + "(" + k + ")"))}] <All>", "All", keys);
             if (type == null) return false;
             var pr = ed.GetPoint(new PromptPointOptions("\n시작 위치 (Enter = 자동, 흐름이 시작되는 경로부터)") { AllowNone = true });
             if (pr.Status != PromptStatus.OK && pr.Status != PromptStatus.None) return false;
@@ -235,6 +235,6 @@ public sealed class CpEditCommands
             ed.WriteMessage("\n표 전체를 클립보드에 복사했습니다 (이전 이름 · 새 이름 · 종류 · 그룹).");
         }
         catch (System.Exception ex) { ed.WriteMessage("\n클립보드 복사 실패: " + ex.Message); }
-        ed.WriteMessage("\n주의: Excel 행은 이전 이름을 가리킵니다. 위 표로 직접 고치세요.");
+        ed.WriteMessage("\n주의: 엑셀 행은 이전 이름을 가리킵니다. 위 표로 직접 고치세요.");
     }
 }

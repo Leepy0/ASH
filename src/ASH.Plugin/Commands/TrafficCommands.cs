@@ -97,7 +97,7 @@ public sealed class TrafficCommands
         var prop = TrafficCpGenerator.Generate(DrawingReader.Read(db, tr), p);
         foreach (var cp in prop.Cps) DrawingWriter.AddCp(db, tr, cp);
         foreach (var w in prop.Warnings) ed.WriteMessage($"\n경고: {w}");
-        ed.WriteMessage($"\ntraffic CP {prop.Cps.Count}개 생성{(prop.Cps.Count > 0 ? ": " + string.Join(", ", prop.Cps.Select(c => c.Name)) : "")}.");
+        ed.WriteMessage($"\n교통 CP {prop.Cps.Count}개 생성{(prop.Cps.Count > 0 ? ": " + string.Join(", ", prop.Cps.Select(c => c.Name)) : "")}.");
         return prop.Cps.Count > 0;
     }
 }

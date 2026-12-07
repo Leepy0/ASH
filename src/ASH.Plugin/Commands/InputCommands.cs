@@ -53,7 +53,7 @@ public sealed class InputCommands
             try { wb = ReadFile(xlsx, out note); }
             catch (System.Exception ex) when (!(ex is OperationCanceledException))
             {
-                ed.WriteMessage("\nExcel 읽기 실패: " + ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim());
+                ed.WriteMessage("\n엑셀 읽기 실패: " + ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim());
                 foreach (var line in ExcelDiagnosis.Explain(xlsx, ex)) ed.WriteMessage("\n  " + line);
                 PluginLog.Write("AGVINPUT read failed", ex);
                 PaletteStatus.Set("AGVINPUT 오류");

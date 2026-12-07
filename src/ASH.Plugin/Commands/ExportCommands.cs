@@ -43,7 +43,7 @@ public sealed class ExportCommands
             }
             catch (ExportException ex)
             {
-                ed.WriteMessage($"\n내보내기 중단: 그룹 {ex.Group}에 standby/buffer CP가 없습니다.");
+                ed.WriteMessage($"\n내보내기 중단: 그룹 {ex.Group}에 대기/버퍼 CP가 없습니다.");
                 return false;
             }
             catch (System.Exception ex) when (ex is InvalidOperationException || ex is ArgumentException || ex is FormatException)
