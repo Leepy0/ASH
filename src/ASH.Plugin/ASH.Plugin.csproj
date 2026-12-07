@@ -33,4 +33,9 @@
     <EmbeddedResource Include="..\..\update-key.pub" LogicalName="update-key.pub" Condition="Exists('..\..\update-key.pub')" />
   </ItemGroup>
 
+  <!-- Palette/ribbon icons (Tabler Icons, MIT): read by Ui/Glyphs as "tabler.<name>.svg" -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\third_party\tabler-icons\icons\*.svg" LogicalName="tabler.%(Filename).svg" />
+  </ItemGroup>
+
 </Project>

@@ -1,34 +1,38 @@
 using System;
-using System.Drawing.Imaging;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using ZwSoft.Windows;
 
 namespace ASH.Plugin.Ui;
 
-/// <summary>"ASH" ribbon tab with the palette's commands. Idempotent: safe to call on every ComponentManager.ItemInitialized.</summary>
+/// <summary>"ASH" ribbon tab built from <see cref="RibbonPlan"/> (the palette's steps, design 2026-11-13 §6). Idempotent: safe to call on every ComponentManager.ItemInitialized.</summary>
 public static class AgvRibbon
 {
     public const string TabId = "ASH_TAB";
+
+    // the split buttons' choices, to tick the current type/kind when the palette or the ribbon changes it
+    private static readonly List<(RibbonButton Button, RibbonChoice Choice)> _choices = new List<(RibbonButton, RibbonChoice)>();
+    private static bool _listening;
 
     /// <summary>Adds the tab unless the ribbon is missing (not created yet) or already has it.</summary>
     public static void EnsureBuilt()
     {
         var ribbon = ComponentManager.Ribbon;
         if (ribbon == null || Find(ribbon) != null) return;
+        _choices.Clear();
         var tab = new RibbonTab { Title = "ASH", Id = TabId };
-        tab.Panels.Add(Panel("레이아웃", ("양식 초기화", GlyphKind.Init, "AGVINIT"), ("팔레트", GlyphKind.Block, "AGVPALETTE"),
-            ("업데이트", GlyphKind.Update, "AGVUPDATE"), ("서버 설정", GlyphKind.Settings, "AGVSERVER")));
-        tab.Panels.Add(Panel("경로", ("경로 그리기", GlyphKind.Path, "AGVPATH"), ("선→경로 변환", GlyphKind.Convert, "AGVCONVERT"),
-            ("방향 반전", GlyphKind.Reverse, "AGVREVERSE"), ("경로 종류", GlyphKind.PathType, "AGVPTYPE"), ("평행 복제", GlyphKind.Offset, "AGVOFFSET"), ("배열 복제", GlyphKind.Array, "AGVARRAY"),
-            ("교차 분할", GlyphKind.Split, "AGVSPLIT"), ("경로 잇기", GlyphKind.Join, "AGVJOIN"), ("필렛", GlyphKind.Fillet, "AGVFILLET"),
-            ("방향표 크기", GlyphKind.ArrowSize, "AGVARROW")));
-        tab.Panels.Add(Panel("CP", ("CP 배치", GlyphKind.Cp, "AGVCP")));
-        tab.Panels.Add(Panel("교통제어", ("교통제어 자동", GlyphKind.Traffic, "AGVTRAFFIC"), ("block 자동", GlyphKind.Block, "AGVBLOCKAUTO")));
-        tab.Panels.Add(Panel("검증·내보내기", ("검증", GlyphKind.Check, "AGVCHECK"), ("Excel 양식", GlyphKind.Excel, "AGVEXCEL"), ("모델 생성", GlyphKind.Model, "AGVMODEL"), ("빌드·실행", GlyphKind.Run, "AGVRUN"), ("서버로 보내기", GlyphKind.Send, "AGVSEND"), ("결과 올리기", GlyphKind.Send, "AGVRESULTUP")));
+        foreach (var p in RibbonPlan.Build()) tab.Panels.Add(Panel(p));
         ribbon.Tabs.Add(tab);
+        if (!_listening)
+        {
+            _listening = true;
+            CpSettings.Current.TypeChanged += Tick;
+            Line3dSettings.KindChanged += Tick;
+        }
+        Tick();
     }
 
     public static void Remove()
@@ -55,46 +59,86 @@ public static class AgvRibbon
         return null;
     }
 
-    // first item = large vertical button, the rest = standard buttons in rows of 3
-    private static RibbonPanel Panel(string title, params (string Text, GlyphKind Glyph, string Cmd)[] items)
+    private static void Tick()
     {
-        var src = new RibbonPanelSource { Title = title };
-        src.Items.Add(Button(items[0], true));
-        if (items.Length > 1)
+        foreach (var (b, c) in _choices)
+            try { b.IsChecked = c.IsCurrent(); }
+            catch (Exception ex) { PluginLog.Write("ribbon tick", ex); }
+    }
+
+    // first entry = large (or split) vertical button, the rest = standard items in columns of 3
+    private static RibbonPanel Panel(RibbonPanelPlan p)
+    {
+        var src = new RibbonPanelSource { Title = p.Title };
+        var first = p.Entries[0];
+        src.Items.Add(first.Slot == RibbonSlot.Split ? Split(first) : Button(first.Text, first.Glyph, first.Command!, true));
+        var rest = p.Entries.Skip(1).ToList();
+        for (int i = 0; i < rest.Count; i += 3)
         {
-            var row = new RibbonRowPanel();
-            for (int i = 1; i < items.Length; i++)
+            var column = new RibbonRowPanel();
+            for (int k = i; k < Math.Min(i + 3, rest.Count); k++)
             {
-                if (i > 1 && (i - 1) % 3 == 0) row.Items.Add(new RibbonRowBreak());
-                row.Items.Add(Button(items[i], false));
+                if (k > i) column.Items.Add(new RibbonRowBreak());
+                var e = rest[k];
+                column.Items.Add(e.Slot == RibbonSlot.Menu ? Menu(e) : Button(e.Text, e.Glyph, e.Command!, false));
             }
-            src.Items.Add(row);
+            src.Items.Add(column);
         }
         return new RibbonPanel { Source = src };
     }
 
-    private static RibbonButton Button((string Text, GlyphKind Glyph, string Cmd) it, bool large) => new RibbonButton
+    private static RibbonButton Button(string text, GlyphKind glyph, CmdItem c, bool large) => new RibbonButton
     {
-        Text = it.Text, ShowText = true, ShowImage = true, ToolTip = $"{it.Text} ({it.Cmd})",
+        Text = text, ShowText = true, ShowImage = true, ToolTip = c.Tip,
         Size = large ? RibbonItemSize.Large : RibbonItemSize.Standard,
         Orientation = large ? Orientation.Vertical : Orientation.Horizontal,
-        Image = Icon(it.Glyph, 16), LargeImage = Icon(it.Glyph, 32),
-        CommandParameter = it.Cmd, CommandHandler = RibbonCmd.Instance,
+        Image = Icon(glyph, 16), LargeImage = Icon(glyph, 32),
+        CommandParameter = c, CommandHandler = RibbonCmd.Instance,
     };
 
-    // Copies the ARGB pixels directly: GetHbitmap + CreateBitmapSourceFromHBitmap drops the alpha channel (black icon background).
-    private static ImageSource Icon(GlyphKind kind, int px)
+    private static RibbonMenuButton Menu(RibbonEntry e)
     {
-        using var bmp = Glyphs.Draw(kind, px, Theme.Accent);
-        var data = bmp.LockBits(new System.Drawing.Rectangle(0, 0, px, px), ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        try
+        var m = new RibbonMenuButton
         {
-            var src = BitmapSource.Create(px, px, 96, 96, PixelFormats.Bgra32, null, data.Scan0, data.Stride * px, data.Stride);
-            src.Freeze();
-            return src;
+            Text = e.Text, ShowText = true, ShowImage = true, ToolTip = e.Text, Size = RibbonItemSize.Standard, Orientation = Orientation.Horizontal,
+            Image = Icon(e.Glyph, 16), LargeImage = Icon(e.Glyph, 32),
+        };
+        foreach (var c in e.Items)
+        {
+            if (c.Separator && m.Items.Count > 0) m.Items.Add(new RibbonSeparator());
+            m.Items.Add(new RibbonMenuItem
+            {
+                Text = c.Text, ShowText = true, ShowImage = true, ToolTip = c.Tip, Image = Icon(c.Glyph, 16),
+                CommandParameter = c, CommandHandler = RibbonCmd.Instance,
+            });
         }
-        finally { bmp.UnlockBits(data); }
+        return m;
     }
+
+    // body = the command with the current type/kind (palette value); each list item places its own type/kind and becomes the current one
+    private static RibbonSplitButton Split(RibbonEntry e)
+    {
+        var s = new RibbonSplitButton
+        {
+            Text = e.Text, ShowText = true, ShowImage = true, ToolTip = e.Command!.Tip, Size = RibbonItemSize.Large, Orientation = Orientation.Vertical,
+            Image = Icon(e.Glyph, 16), LargeImage = Icon(e.Glyph, 32), IsSplit = true, IsSynchronizedWithCurrentItem = false,
+            CommandParameter = e.Command, CommandHandler = RibbonCmd.Instance,
+        };
+        foreach (var c in e.Choices)
+        {
+            var b = new RibbonButton
+            {
+                Text = c.Text, ShowText = true, ShowImage = true, ToolTip = $"{c.Text} · {e.Text} ({e.Command.Cmd})", Image = Icon(e.Glyph, 16),
+                IsCheckable = true, CommandParameter = c, CommandHandler = RibbonCmd.Instance,
+            };
+            _choices.Add((b, c));
+            s.Items.Add(b);
+        }
+        return s;
+    }
+
+    // drawn at the screen's pixels per 96-dpi pixel, so the ribbon shows it unscaled (sharp) at 125-150 %
+    private static ImageSource Icon(GlyphKind kind, int px) => Glyphs.Source(kind, px, Theme.Icon, Theme.K);
 
     private sealed class RibbonCmd : ICommand
     {
@@ -104,9 +148,26 @@ public static class AgvRibbon
         // The ribbon passes the clicked button (RibbonCommandItem) to Execute, not its CommandParameter; a plain string is accepted too.
         public void Execute(object? parameter)
         {
-            var cmd = parameter as string ?? (parameter as RibbonCommandItem)?.CommandParameter as string;
-            PluginLog.Write("ribbon click: " + (cmd ?? "(no command, parameter " + (parameter?.GetType().FullName ?? "null") + ")"));
-            if (!string.IsNullOrEmpty(cmd)) AgvPalette.Send(cmd!); // CMDNAMES guard lives in Send
+            var item = parameter as RibbonCommandItem;
+            var p = item?.CommandParameter ?? parameter;
+            PluginLog.Write("ribbon click: " + (item?.Text ?? "") + " · " + (p switch
+            {
+                CmdItem c => c.Cmd.Length > 0 ? c.Cmd : c.Text,
+                RibbonChoice x => "choice " + x.Text,
+                string s => s,
+                _ => "(no command, parameter " + (parameter?.GetType().FullName ?? "null") + ")",
+            }));
+            try
+            {
+                switch (p)
+                {
+                    case CmdItem c: c.Execute(); break; // CMDNAMES guard lives in AgvPalette.Send
+                    case RibbonChoice x: x.Run(); break;
+                    case string s when s.Length > 0: AgvPalette.Send(s); break;
+                }
+            }
+            catch (Exception ex) { PluginLog.Write("ribbon click failed", ex); } // never let it reach the WPF click handler
+            Tick(); // a checkable list item ticks itself on a click, also when the send was refused
         }
     }
 }

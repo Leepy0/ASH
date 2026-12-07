@@ -46,6 +46,29 @@ public sealed class ServerCommands
     [CommandMethod("AGVRESULTUP")]
     public void AgvResultUp() => Command("AGVRESULTUP", results: true);
 
+    /// <summary>"작업 화면": the server's page of the job in ash.job.txt, in the browser as AGVSEND opens it.</summary>
+    [CommandMethod("AGVJOBOPEN")]
+    public void AgvJobOpen()
+    {
+        var doc = Application.DocumentManager.MdiActiveDocument;
+        if (doc == null) return;
+        var ed = doc.Editor;
+        var id = Convert.ToInt32(Application.GetSystemVariable("DWGTITLED")) == 0 ? null : SendChoice.LoadJob((string)Application.GetSystemVariable("DWGPREFIX"));
+        if (id == null) { Say(ed, "보낸 작업 없음"); return; }
+        if (!UserSettings.TryNormalizeUrl(UserSettings.Load().ServerUrl, out var url))
+        {
+            Say(ed, $"서버 주소가 설정되지 않았습니다. AGVSERVER로 설정하세요(파일 {UserSettings.DefaultPath}).");
+            return;
+        }
+        using var client = new JobServerClient(new Uri(url));
+        var page = client.PageUri(new JobReceipt { Id = id, Url = "/jobs/" + Uri.EscapeDataString(id) });
+        if (page == null) { Say(ed, "작업 주소 오류: " + id); return; }
+        ed.WriteMessage("\n" + page);
+        PaletteStatus.Set("작업 화면: " + id);
+        try { Process.Start(new ProcessStartInfo(page.AbsoluteUri) { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception ex) { ed.WriteMessage($"\n브라우저를 열지 못했습니다: {ex.Message}"); }
+    }
+
     internal static void Command(string name, bool results)
     {
         var doc = Application.DocumentManager.MdiActiveDocument;
@@ -102,7 +125,7 @@ public sealed class ServerCommands
 
         var folder = Path.GetFileName(dir.TrimEnd('\\', '/'));
         var drawing = Path.GetFileNameWithoutExtension((string)Application.GetSystemVariable("DWGNAME"));
-        var info = results ? "이 PC의 ash-run 결과를 모델과 함께 서버에 올립니다." : $"서버 대기 {q.Ahead}건";
+        var info = results ? "이 PC 결과 · 모델" : $"서버 대기 {q.Ahead}건";
         if (!results)
         {
             if (!string.IsNullOrEmpty(q.Busy)) info += $" ({q.Busy})";
@@ -142,8 +165,9 @@ public sealed class ServerCommands
             using var client = new JobServerClient(new Uri(url));
             JobReceipt receipt;
             using (PluginLog.Time("업로드")) receipt = Run(ct => client.SubmitAsync(zip, job, ct), UploadTimeout);
-            try { SendChoice.SaveJob(dir, receipt.Id); }
+            try { SendChoice.SaveJob(dir, receipt.Id, DateTime.UtcNow); }
             catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { PluginLog.Write("ash.job.txt", ex); } // only AGVCAUSE's default
+            NextStepsPanel.Recount();
             Say(ed, results ? $"결과 올림: {receipt.Id}" : $"전송 완료: 작업 {receipt.Id} (앞에 {receipt.Ahead}건)" + (receipt.Version > 0 ? $" · v{receipt.Version}" : ""));
             var page = client.PageUri(receipt);
             if (page == null) { ed.WriteMessage("\n서버가 알려 준 주소가 올바르지 않아 브라우저를 열지 않습니다: " + receipt.Url); return; }

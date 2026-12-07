@@ -43,7 +43,7 @@ public sealed class ExportCommands
             }
             catch (ExportException ex)
             {
-                ed.WriteMessage($"\n내보내기 중단: 그룹 {ex.Group}에 standby/buffer CP가 없습니다.");
+                ed.WriteMessage($"\n내보내기 중단: 그룹 {ex.Group} 대기·버퍼 CP 없음");
                 return false;
             }
             catch (System.Exception ex) when (ex is InvalidOperationException || ex is ArgumentException || ex is FormatException)
@@ -119,7 +119,11 @@ public sealed class ExportCommands
         return s;
     }
 
-    /// <summary>Edits &lt;drawing folder&gt;\ash.settings.tsv and the server address in a dialog, writing the default template first when missing. Palette button, not a command.
+    /// <summary>The settings window as a command too: the palette's "설정 없음" line and the command line.</summary>
+    [CommandMethod("AGVSETTINGS")]
+    public void AgvSettings() => OpenSettings();
+
+    /// <summary>Edits &lt;drawing folder&gt;\ash.settings.tsv and the server address in a dialog, writing the default template first when missing. Palette button (called directly) and AGVSETTINGS.
     /// A file that does not parse opens in Notepad instead (the dialog has nothing valid to start from).</summary>
     internal static void OpenSettings()
     {
@@ -147,6 +151,7 @@ public sealed class ExportCommands
         {
             doc.Editor.WriteMessage("\nASH: " + ex.Message);
         }
+        finally { Ui.NextStepsPanel.Recount(); } // the file may be new even when the window was cancelled
     }
 
     /// <summary>Loads &lt;drawing folder&gt;\ash.settings.tsv, writing a default template there when missing. False, with a message, for an unsaved drawing or a bad file.

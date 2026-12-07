@@ -22,6 +22,13 @@ public sealed class InitCommands
     {
         var doc = Application.DocumentManager.MdiActiveDocument;
         var ed = doc.Editor;
+        // a drawing that already has the ASH form is changed by a second run (layer colours, block definitions, object colours); the first run asks nothing
+        if (HasForm(doc.Database)
+            && !Ui.ConfirmDialog.Ask("양식 초기화", System.IO.Path.GetFileName(doc.Name), "ASH 레이어 색·블록 정의 복구, 객체 색 ByLayer로", "Ctrl+Z"))
+        {
+            Ui.PaletteStatus.Set("AGVINIT 취소");
+            return;
+        }
         ExportCommands.UnitsPerMeter(ed); // create ash.settings.tsv at init and show the unit warning early
         try
         {
@@ -34,6 +41,7 @@ public sealed class InitCommands
                 tr.Commit();
                 ed.WriteMessage($"\nASH 양식 초기화: 새로 만든 항목 {made}개, 레이어 색·블록 정의 복구 {fixedDefs}개, 색을 ByLayer로, 숨김을 표시로 되돌린 객체 {recolored}개.");
                 Ui.PaletteStatus.Set($"AGVINIT 완료: 새 항목 {made}개" + (missing.Count > 0 ? ", CP 어트리뷰트 누락 경고" : ""));
+                Ui.NextStepsPanel.Recount();
                 if (missing.Count > 0)
                     ed.WriteMessage($"\n경고: 기존 {Conventions.CpBlockName} 블록 정의에 어트리뷰트 {string.Join(", ", missing)}이(가) 없습니다. 블록 정의를 고치거나 지운 뒤 AGVINIT을 다시 실행하세요.");
             }
@@ -43,6 +51,15 @@ public sealed class InitCommands
             ed.WriteMessage($"\nAGVINIT 오류: {ex.Message}");
             Ui.PaletteStatus.Set($"AGVINIT 오류: {ex.Message}");
         }
+    }
+
+    /// <summary>True when the drawing has an ASH layer or the CP block definition (AGVINIT ran here before).</summary>
+    static bool HasForm(Database db)
+    {
+        using var tr = db.TransactionManager.StartOpenCloseTransaction();
+        var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+        return bt.Has(Conventions.CpBlockName) || AshLayers().Any(l => lt.Has(l.Name));
     }
 
     /// <summary>ACI "ByLayer": ASH objects (block references, paths) take their colour from the layer.</summary>

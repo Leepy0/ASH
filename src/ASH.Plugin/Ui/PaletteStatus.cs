@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
 using ASH.Core.Layout;
 using ASH.Core.Traffic;
 
@@ -9,7 +11,10 @@ namespace ASH.Plugin.Ui;
 public static class PaletteStatus
 {
     internal static Action<string>? Line;
-    internal static Action<int>? Check;
+    /// <summary>The check's errors and warnings (validation chip).</summary>
+    internal static Action<int, int>? Check;
+    /// <summary>A palette or ribbon click was refused: another command waits for input.</summary>
+    internal static Action? Busy;
 
     internal static Action<IReadOnlyList<FindingRow>>? Findings;
     internal static Action<IReadOnlyList<FoundObject>>? Objects;
@@ -36,6 +41,48 @@ public static class PaletteStatus
         Groups?.Invoke(groups);
     }
 
-    public static void Set(string text) => Line?.Invoke(_hidden + text);
-    public static void SetCheck(int findings) => Check?.Invoke(findings);
+    public static void Set(string text) => Line?.Invoke(_hidden + Words(text));
+
+    /// <summary>Raised when the palette must forget the last drawing's lists and counts (another drawing became active, or none is open).</summary>
+    internal static event Action? Cleared;
+    internal static void Clear() => Cleared?.Invoke();
+
+    // names the status line uses for commands the palette and ribbon have no button for, or several buttons share
+    private static readonly Dictionary<string, string> Extra = new Dictionary<string, string>
+    {
+        ["AGVFIND"] = "찾기", ["AGVROUTE"] = "루트", ["AGVCPVIEW"] = "그룹 보기", ["AGVEXPORT"] = "내보내기", ["AGVGOTO"] = "이동", ["AGVCAUSEGO"] = "원인 이동",
+        ["AGVLITESTAT"] = "경량화 통계", ["AGVSUPPLY"] = "공급 설정", ["AGVPBRUSH"] = "종류 붓", ["AGV3DLINE"] = "3D 선", ["AGVSETTINGS"] = "설정",
+    };
+    private static Dictionary<string, string>? _names;
+
+    /// <summary>The Korean name of a command for the status line (설계 §5): the palette button's name, else <see cref="Extra"/>, else the command itself.</summary>
+    internal static string NameOf(string cmd)
+    {
+        _names ??= CommandTable.All.Where(c => c.Cmd.Length > 0).GroupBy(c => c.Cmd.Split(' ')[0]).ToDictionary(g => g.Key, g => g.First().Text);
+        return Extra.TryGetValue(cmd, out var n) || _names.TryGetValue(cmd, out n) ? n : cmd;
+    }
+
+    /// <summary>Status text without command names (design 2026-11-13 T7): a leading "AGVXXX" becomes its Korean name, "(AGVXXX)" goes, an inline "AGVXXX로" becomes
+    /// "'이름'(으)로". The command line keeps its own wording.</summary>
+    internal static string Words(string text)
+    {
+        var t = Regex.Replace(text, @"\s*\(AGV[A-Z0-9]+\)", "");
+        t = Regex.Replace(t, @"^AGV[A-Z0-9]+", m => NameOf(m.Value));
+        return Regex.Replace(t, @"AGV[A-Z0-9]+(로)?", m =>
+        {
+            var name = NameOf(m.Value.EndsWith("로") ? m.Value.Substring(0, m.Value.Length - 1) : m.Value);
+            if (!m.Value.EndsWith("로")) return "'" + name + "'";
+            char last = name[name.Length - 1];
+            int jong = last >= '가' && last <= '힣' ? (last - '가') % 28 : 0;
+            return "'" + name + "'" + (jong == 0 || jong == 8 ? "로" : "으로"); // no final consonant or ㄹ: 로
+        });
+    }
+    public static void SetCheck(int errors, int warnings = 0)
+    {
+        Check?.Invoke(errors, warnings);
+        NextStepsPanel.Recheck(errors, warnings);
+    }
+
+    /// <summary>True once the finder showed its list, so the idle refresh after a command fills it again.</summary>
+    internal static bool WantsObjects;
 }

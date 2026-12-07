@@ -32,14 +32,71 @@ public class InputValidatorTests
         Assert.Empty(Warnings(p));
     }
 
-    [Fact]
-    public void Validate_Warns_Supply_Cycle_Over_Container_Time()
+    // cycle = 35 m / 1 m/s + 20 + 20 = 75 s; a container lasts 40 s (takt 40 × 1 / 1): 1.875 containers per cycle, 2 vehicles
+    static ProjectInput Supply(int callThreshold, int max)
     {
-        // container lasts 60 s × 10 / 1 = 600 s; cycle = 400 m / 1 m/s + 20 + 20 = 440 s
-        Assert.Empty(Warnings(Good(), new Dictionary<string, double> { ["M1"] = 400 }));
-        var w = Assert.Single(Warnings(Good(), new Dictionary<string, double> { ["M1"] = 600 }));
-        Assert.Contains("자재 M1: 한 사이클 공급 상한 초과 — 대수와 무관", w.Message);
-        Assert.Empty(Warnings(Good(), new Dictionary<string, double>()));       // unknown length: skipped
+        var p = Good();
+        p.Materials[0] = p.Materials[0] with { TaktTime = 40, UnitsPerContainer = 1, CallThreshold = callThreshold, SafetyStock = 0 };
+        p.Groups[0] = p.Groups[0] with { MaxCount = max };
+        return p;
+    }
+    static readonly Dictionary<string, double> Len35 = new() { ["M1"] = 35 };
+
+    [Fact]
+    public void Validate_Supply_Cycle_Longer_Than_One_Container_Is_Fine_With_Enough_Threshold_And_Vehicles()
+    {
+        Assert.Empty(Warnings(Supply(3, 5), Len35));
+        Assert.Empty(Warnings(Supply(1, 5), new Dictionary<string, double>())); // unknown length: skipped
+    }
+
+    [Fact]
+    public void Validate_Warns_Call_Threshold_Too_Low_For_The_Supply_Cycle()
+    {
+        var w = Assert.Single(Warnings(Supply(1, 5), Len35));
+        Assert.Equal("자재 M1: 호출 임계 부족 — 대수와 무관 (공급 사이클 75초 동안 1.9용기 소비 > 호출 임계 1용기)", w.Message);
+        Assert.Equal("Materials!3", w.EntityId);
+    }
+
+    [Fact]
+    public void Validate_Warns_Too_Few_Vehicles_For_The_Supply_Cycle()
+    {
+        var w = Assert.Single(Warnings(Supply(3, 1), Len35));
+        Assert.Equal("그룹 G1: 대수 부족 — 최소 2대 필요 > 최대 1대 (적재 구간만 계산)", w.Message);
+        Assert.Equal("AGV_Groups!3", w.EntityId);
+    }
+
+    [Fact]
+    public void Supply_Capacity_Sums_A_Groups_Materials_And_Divides_By_Capacity()
+    {
+        var p = Supply(3, 1);                                                    // M1 alone: 1.875 vehicles, more than 1
+        p.Materials[0] = p.Materials[0] with { TaktTime = 80 };                  // 0.94 vehicles
+        Assert.Empty(InputValidator.SupplyCapacity(p, Len35));
+        p.Materials.Add(p.Materials[0] with { Material = "M2" });                // a second one in G1: 1.88 together
+        p.Routes.Add(new Route("M2", "L", "U", null, null, null, 0));
+        var len = new Dictionary<string, double> { ["M1"] = 35, ["M2"] = 35 };
+        Assert.Equal("그룹 G1: 대수 부족 — 최소 2대 필요 > 최대 1대 (적재 구간만 계산)", Assert.Single(InputValidator.SupplyCapacity(p, len)).Message);
+        p.AgvTypes[0] = p.AgvTypes[0] with { Capacity = 2 };                     // two containers a trip: 0.94 vehicles
+        Assert.Empty(InputValidator.SupplyCapacity(p, len));
+    }
+
+    [Fact]
+    public void Supply_Capacity_Threshold_Zero_Always_Warns_And_Takt_Zero_Is_Skipped()
+    {
+        var p = Supply(0, 5);
+        Assert.StartsWith("자재 M1: 호출 임계 부족", Assert.Single(InputValidator.SupplyCapacity(p, Len35)).Message);
+        p.Materials[0] = p.Materials[0] with { TaktTime = 0 };
+        Assert.Empty(InputValidator.SupplyCapacity(p, Len35));
+    }
+
+    [Fact]
+    public void Validate_Supply_Cycle_Warnings_Skip_A_Cycle_Group_And_Output_Needs_No_Return_Leg()
+    {
+        var p = Supply(1, 1);
+        p.Groups[0] = p.Groups[0] with { SupplyMode = "순환", StandbyCPs = new List<string>() };
+        Assert.Empty(Warnings(p, Len35));
+        var o = Supply(3, 5);
+        o.Materials[0] = o.Materials[0] with { Flow = "출하", EmptyReturn = false };
+        Assert.Empty(Warnings(o, Len35));
     }
 
     [Fact]
@@ -215,7 +272,7 @@ public class InputValidatorTests
     {
         var p = WithCycleGroup(Enumerable.Range(1, count).Select(k => "C" + k).ToArray());
         var e = Assert.Single(InputValidator.Validate(p, Cps), x => x.Code == FindingCode.InputError);
-        Assert.Equal($"그룹 'G2'은(는) 순환(Cycle)인데 자재가 {count}개입니다. 순환 그룹에는 자재 하나만 둡니다.", e.Message);
+        Assert.Equal($"그룹 'G2' 순환: 자재 {count}개, 1개만", e.Message);
         Assert.Equal("AGV_Groups!4", e.EntityId);
     }
 
@@ -255,7 +312,7 @@ public class InputValidatorTests
         var p = Good();
         p.Groups[0] = p.Groups[0] with { SupplyMode = "Loop" };
         var e = Assert.Single(InputValidator.Validate(p, Cps));
-        Assert.Equal((FindingCode.InputError, "AGV_Groups!3", "그룹 'G1'의 공급 방식 'Loop'은(는) Call 또는 Cycle입니다."), (e.Code, e.EntityId, e.Message));
+        Assert.Equal((FindingCode.InputError, "AGV_Groups!3", "그룹 'G1' 공급 방식 'Loop': 호출·순환만"), (e.Code, e.EntityId, e.Message));
     }
 
     [Fact]
@@ -302,7 +359,7 @@ public class InputValidatorTests
         var p = FedByConveyor("U", "V");
         var f = InputValidator.Validate(p, CpsUV);
         var e = Assert.Single(f, x => x.Code == FindingCode.InputError);
-        Assert.Equal((FindingCode.InputError, "Materials!3", "자재 'M1'은(는) 컨베이어/반출 자재라 하차 CP를 하나만 씁니다."), (e.Code, e.EntityId, e.Message)); // once, not per station
+        Assert.Equal((FindingCode.InputError, "Materials!3", "자재 'M1'은(는) 컨베이어/출하 자재라 하차 CP를 하나만 씁니다."), (e.Code, e.EntityId, e.Message)); // once, not per station
         var w = Assert.Single(f, x => x.Code == FindingCode.InputWarning); // the T/T note, also once, under the Materials row's name
         Assert.Contains("자재 'M1': 컨베이어 'C1'가 소비하므로", w.Message);
     }
@@ -321,7 +378,7 @@ public class InputValidatorTests
         var p = Good();
         p.Materials[0] = p.Materials[0] with { Flow = "Output" };
         var e = Assert.Single(InputValidator.Validate(WithStations(p, "M1", "U", "V"), CpsUV));
-        Assert.Equal((FindingCode.InputError, "Materials!3", "자재 'M1'은(는) 컨베이어/반출 자재라 하차 CP를 하나만 씁니다."), (e.Code, e.EntityId, e.Message));
+        Assert.Equal((FindingCode.InputError, "Materials!3", "자재 'M1'은(는) 컨베이어/출하 자재라 하차 CP를 하나만 씁니다."), (e.Code, e.EntityId, e.Message));
     }
 
     [Fact]

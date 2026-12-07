@@ -23,9 +23,9 @@ public static class LayerColors
         var t = new List<LayerColor>
         {
             new LayerColor("AGV_PATH", "경로 (단방향)", 3),
-            new LayerColor("AGV_PATH_SPUR", "막다른 경로 (spur)", 2),
+            new LayerColor("AGV_PATH_SPUR", "지선 경로", 2),
             new LayerColor("AGV_PATH_TWO", "양방향 경로", 4),
-            new LayerColor("AGV_PATH_CRAB", "게걸음 경로 (crab)", 30),
+            new LayerColor("AGV_PATH_CRAB", "크랩 경로", 30),
             new LayerColor("AGV_DIR", "방향 화살표", 8),
             new LayerColor("AGV_CP", "CP (종류를 모를 때)", 1),
             new LayerColor("AGV_BLOCK", "block (교통제어 구간)", 5),
@@ -40,8 +40,8 @@ public static class LayerColors
             new LayerColor("AGV_ROUTE", "루트 보기", 210),
             new LayerColor("AGV_PATH_GAP", "끊긴 경로 끝 표시", 1),
         };
-        foreach (var type in CpTypes.All) t.Add(new LayerColor("AGV_CP_" + type.ToUpperInvariant(), type + " CP (" + CpTypes.Korean(type) + ")", CpDefault(type)));
-        t.Add(new LayerColor(CpTypes.SingleTrafficLayer, "traffic CP CAP 1 (교통 1대)", 200));
+        foreach (var type in CpTypes.All) t.Add(new LayerColor("AGV_CP_" + type.ToUpperInvariant(), CpTypes.Korean(type) + " CP", CpDefault(type)));
+        t.Add(new LayerColor(CpTypes.SingleTrafficLayer, "교통 CP · 수용 대수 1", 200));
         return t;
     }
 

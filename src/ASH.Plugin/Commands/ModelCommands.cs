@@ -91,7 +91,7 @@ public sealed class ModelCommands
                         try { using (PluginLog.Time("AGVEXCEL 직접 갱신")) changes = ExcelTemplate.Update(path, layout, catalog, settings.Scale); }
                         catch (System.Exception ex) when (!(ex is OperationCanceledException))
                         {
-                            ed.WriteMessage("\n파일을 직접 고치지 못해(" + ex.GetType().Name + ") Excel로 갱신합니다…");
+                            ed.WriteMessage("\n파일을 직접 고치지 못해(" + ex.GetType().Name + ") 엑셀로 갱신합니다…");
                             PluginLog.Write("AGVEXCEL direct update failed", ex);
                         }
                     if (changes == null)
@@ -118,16 +118,16 @@ public sealed class ModelCommands
             }
             if (mode != "O" && cpNames != null) ValidateAndMark(ed, path, dir, cpNames); // red / orange cells for what the checks object to
             ExcelCom.End(); // before the user's Excel opens the file below
-            ed.WriteMessage(mode == "O" ? $"\n기존 Excel 입력을 엽니다: {path}" : mode == "U" ? $"\nExcel 입력을 갱신했습니다: {path}" : $"\nExcel 양식을 만들었습니다: {path}");
+            ed.WriteMessage(mode == "O" ? $"\n엑셀 입력 열기: {path}" : mode == "U" ? $"\n엑셀 입력 갱신: {path}" : $"\n엑셀 양식 생성: {path}");
             try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-            catch (System.ComponentModel.Win32Exception ex) { ed.WriteMessage($"\nExcel 파일을 열지 못했습니다(연결 프로그램 없음?): {ex.Message}"); }
+            catch (System.ComponentModel.Win32Exception ex) { ed.WriteMessage($"\n엑셀 파일을 열지 못했습니다(연결 프로그램 없음?): {ex.Message}"); }
             Ui.PaletteStatus.Set(mode == "O" ? "AGVEXCEL: 열기" : mode == "U" ? "AGVEXCEL: 갱신" : "AGVEXCEL: 양식 생성");
         }
         catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Runtime.InteropServices.COMException
             || ex is InvalidOperationException || ex is Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         {
             PluginLog.Write("AGVEXCEL", ex);
-            ed.WriteMessage($"\nAGVEXCEL 오류: {ex.Message} (Excel에서 셀을 편집 중이면 마치고, 그래도 안 되면 {ExcelFileName}을(를) 닫고 다시 하세요)");
+            ed.WriteMessage($"\nAGVEXCEL 오류: {ex.Message} (엑셀에서 셀을 편집 중이면 마치고, 그래도 안 되면 {ExcelFileName}을(를) 닫고 다시 하세요)");
             Ui.PaletteStatus.Set("AGVEXCEL 오류");
         }
         finally { ExcelCom.End(); } // no-op when it ended above
@@ -181,12 +181,12 @@ public sealed class ModelCommands
                 using (PluginLog.Time($"Excel 표시 쓰기({log.Count}개)")) ExcelCom.Apply(xlsx, log);
             }
             int e = findings.Count(f => f.Code == FindingCode.InputError && f.EntityId?.IndexOf('!') > 0), w = findings.Count(f => f.Code == FindingCode.InputWarning && f.EntityId?.IndexOf('!') > 0);
-            ed.WriteMessage(e + w == 0 ? "\nExcel 표시: 없음" : $"\nExcel 표시: 오류 {e}건(빨강), 경고 {w}건(주황) — 칸의 메모에 내용이 있습니다.");
+            ed.WriteMessage(e + w == 0 ? "\n엑셀 표시: 없음" : $"\n엑셀 표시: 오류 {e}건(빨강), 경고 {w}건(주황) — 칸의 메모에 내용이 있습니다.");
         }
         catch (System.Exception ex) when (!(ex is OperationCanceledException))
         {
             PluginLog.Write("Excel marks", ex);
-            ed.WriteMessage("\nExcel 표시를 하지 못했습니다: " + ex.Message.Split('\n')[0].Trim());
+            ed.WriteMessage("\n엑셀 표시 실패: " + ex.Message.Split('\n')[0].Trim());
         }
     }
 
@@ -234,7 +234,7 @@ public sealed class ModelCommands
             }
             catch (ExportException ex)
             {
-                ed.WriteMessage($"\n모델 생성 중단: 그룹 {ex.Group}에 standby/buffer CP가 없습니다.");
+                ed.WriteMessage($"\n모델 생성 중단: 그룹 {ex.Group} 대기·버퍼 CP 없음");
                 return Fail();
             }
             catch (System.Exception ex) when (ex is InvalidOperationException || ex is ArgumentException || ex is FormatException || ex is IOException || ex is UnauthorizedAccessException)
@@ -301,7 +301,7 @@ public sealed class ModelCommands
                 if (!b.Success) { BuildFailed(ed, b); Ui.PaletteStatus.Set("AGVRUN 빌드 실패"); return; }
             }
             AmBuilder.Launch(s.AmHome, dir, s.ModelName).Dispose(); // not waited for: ZWCAD stays usable while the model runs
-            Say($"AutoMod에서 {s.ModelName}을(를) 엽니다. 도면이나 Excel을 고쳤으면 먼저 '모델 생성'을 다시 하세요.");
+            Say($"AutoMod에서 {s.ModelName}을(를) 엽니다. 도면이나 엑셀을 고쳤으면 먼저 '모델 생성'을 다시 하세요.");
         }
         catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception)
         {
@@ -325,7 +325,7 @@ public sealed class ModelCommands
                 catch (System.Exception ex) when (!(ex is OperationCanceledException))
                 {
                     direct = ex;
-                    ed.WriteMessage("\nxlsx를 직접 읽지 못해(" + ex.GetType().Name + ") Excel로 읽습니다…");
+                    ed.WriteMessage("\nxlsx를 직접 읽지 못해(" + ex.GetType().Name + ") 엑셀로 읽습니다…");
                     PluginLog.Write("AGVMODEL direct read failed", ex);
                 }
             if (wb == null)
@@ -337,8 +337,8 @@ public sealed class ModelCommands
                 }
                 catch (System.Exception cex) when (!(cex is OperationCanceledException))
                 {
-                    if (direct != null) ed.WriteMessage("\nExcel 읽기 오류: " + direct.Message);
-                    ed.WriteMessage("\nExcel로 읽기 실패: " + cex.GetType().Name + ": " + cex.Message.Split('\n')[0].Trim());
+                    if (direct != null) ed.WriteMessage("\n엑셀 읽기 오류: " + direct.Message);
+                    ed.WriteMessage("\n엑셀로 읽기 실패: " + cex.GetType().Name + ": " + cex.Message.Split('\n')[0].Trim());
                     foreach (var line in ExcelDiagnosis.Explain(xlsx, direct ?? cex)) ed.WriteMessage("\n  " + line);
                     PluginLog.Write("AGVMODEL Excel (COM) read failed", cex);
                     foreach (var line in ExcelDiagnosis.Inspect(xlsx)) PluginLog.Write("  " + line);
@@ -349,11 +349,11 @@ public sealed class ModelCommands
             {
                 List<Finding> xw;
                 using (PluginLog.Time("Excel 값 해석")) input = ExcelReader.Read(wb, out xw);
-                foreach (var w in xw) ed.WriteMessage("\nExcel 경고: " + w.Message);
+                foreach (var w in xw) ed.WriteMessage("\n엑셀 경고: " + w.Message);
             }
             catch (System.Exception ex) when (ex is FormatException || ex is InvalidOperationException || ex is ArgumentException)
             {
-                ed.WriteMessage("\nExcel 읽기 오류: " + ex.Message); // names sheet, row and column when a value is the problem
+                ed.WriteMessage("\n엑셀 읽기 오류: " + ex.Message); // names sheet, row and column when a value is the problem
                 return null;
             }
             try { using (PluginLog.Time("셀 스냅샷")) CellDump.Write(wb, Path.Combine(dir, CellDump.FileName)); }

@@ -11,6 +11,15 @@ namespace ASH.Plugin.Ui;
 public sealed class AgvPalette
 {
     private static PaletteSet? _set;
+    private static AgvPaletteControl? _control;
+
+    /// <summary>The ribbon's list menu: shows the palette with list tab <paramref name="index"/> (0 문제 .. 4 원인) unfolded.</summary>
+    internal static bool OpenList(int index)
+    {
+        new AgvPalette().Show();
+        _control?.ShowList(index);
+        return _control != null;
+    }
 
     [CommandMethod("AGVPALETTE")]
     public void Show()
@@ -21,9 +30,12 @@ public sealed class AgvPalette
             {
                 // assigned only after Add succeeded: a failed build is retried by the next call instead of leaving an empty palette
                 var set = new PaletteSet("ASH", new Guid("6f1a6c2e-5b7d-4e7a-9c3b-a5b000000001")) { MinimumSize = new Size(260, 400) };
-                set.Add("ASH", new AgvPaletteControl());
+                var control = new AgvPaletteControl();
+                set.Add("ASH", control);
                 _set = set;
+                _control = control;
                 PluginLog.Write("palette created");
+                NextStepsPanel.Recount(); // the step marks of the open drawing, without waiting for an ASH command
                 // Dock only takes effect once the set is visible; done once per session so a user-moved palette stays put
                 set.Visible = true;
                 set.Dock = DockSides.Left;
@@ -55,7 +67,7 @@ public sealed class AgvPalette
         {
             // a command waiting for input would take the command name as its answer
             var running = Application.GetSystemVariable("CMDNAMES") as string;
-            if (!string.IsNullOrEmpty(running)) { PluginLog.Write("send " + cmd + ": blocked by running command " + running); doc.Editor.WriteMessage("\n실행 중인 명령을 먼저 끝내세요."); return false; }
+            if (!string.IsNullOrEmpty(running)) { PluginLog.Write("send " + cmd + ": blocked by running command " + running); doc.Editor.WriteMessage("\n실행 중인 명령을 먼저 끝내세요."); PaletteStatus.Busy?.Invoke(); return false; }
             doc.SendStringToExecute(cmd + " ", true, false, true);
             PluginLog.Write("sent " + cmd);
             return true;

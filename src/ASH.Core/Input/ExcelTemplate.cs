@@ -22,7 +22,7 @@ public static class ExcelTemplate
         ("AGV_Groups",
             new[] { "Group", "Type", "MinCount", "MaxCount", "StandbyCPs", "Dispatch", "FinishCP", "SupplyMode" },
             new[] { "그룹명", "AGV 타입", "최소 대수", "최대 대수", "대기 CP", "호출 기준", "작업 완료 CP", "공급 방식" },
-            new[] { "G_EX", "T_EX", "1", "3", "CP_STBY", "Nearest", "", "Call" }),
+            new[] { "G_EX", "T_EX", "1", "3", "CP_STBY", "Nearest", "", "호출" }),
         // thresholds are containers + units (each may be blank: ExcelReader adds them up in containers); EmptyReturn follows the route's return CPs.
         // The route (an older template's Routes sheet) is on the material's row: one route per material.
         S("Materials",
@@ -34,7 +34,7 @@ public static class ExcelTemplate
             ("UnloadThreshold", "언로딩 기준 (용기)", "1"), ("UnloadThresholdQty", "언로딩 기준 (자재)", ""), ("UnloadThresholdTotal", "언로딩 기준 합계 (용기, 자동)", ""),
             ("InitStock", "초기 재고", ""), ("SafetyStock", "안전재고", ""),
             ("LoadLength", "적재물 길이(m, - : 기본값)", ""), ("LoadWidth", "적재물 폭(m, - : 기본값)", ""), ("LoadHeight", "적재물 높이(m, - : 기본값)", ""),
-            ("Flow", "흐름(Supply 공급 / Output 빈 용기 공급+풀 용기 반출)", "Supply"), ("Use", "사용 여부", "Y"),
+            ("Flow", "흐름(공급 / 출하)", "공급"), ("Use", "사용 여부", "Y"),
             ("BufferCP", "buffer CP(선택)", ""), ("ExtraTime", "추가 시간(초)", "0"), ("BufferWaitSec", "버퍼 대기 허용(초, 넘는 시간만 비가동)", "0")),
         // optional sheet, no example row: a material named here is consumed by the conveyor's products instead of the takt clock
         ("Conveyors",
@@ -70,10 +70,10 @@ public static class ExcelTemplate
         ("AGV_Types", "Kind", string.Join(",", VehicleKinds.All.Select(k => k.Name))),
         ("AGV_Groups", "Type", "AGV_Types"),
         ("AGV_Groups", "Dispatch", "Nearest,FIFO"),
-        ("AGV_Groups", "SupplyMode", "Call,Cycle"),
+        ("AGV_Groups", "SupplyMode", "호출,순환"),
         ("Materials", "Group", "AGV_Groups"),
         ("Materials", "Form", string.Join(",", MaterialForms.All)),
-        ("Materials", "Flow", string.Join(",", MaterialFlows.All)),
+        ("Materials", "Flow", string.Join(",", MaterialFlows.Labels)),
         ("Materials", "Use", "Y,N"),
         ("Conveyors", "Material", "Materials"),
     };
@@ -458,6 +458,7 @@ public static class ExcelTemplate
                 Append(cws, ColsOf("Conveyors"), row, log);
                 changes.Add($"Conveyors: 컨베이어 {row[0]} 추가(소비 자재 입력 필요)");
             }
+        Korean(wb, changes, log);
         ApplyLists(wb, log, layout);
         ApplyTotals(wb, log);
         ApplyAutoFill(wb, log);
@@ -503,7 +504,7 @@ public static class ExcelTemplate
     }
 
     /// <summary>The suggested CallThreshold (containers) for a material: the containers one supply cycle uses, rounded up, plus one; at least the safety stock
-    /// plus one and one takt's use (the validator warns below either). The cycle is <see cref="InputValidator.SupplyCapacity"/>'s: route length (m) /
+    /// plus one and one takt's use (the validator warns below either). The cycle is <see cref="InputValidator.SupplyCapacity"/>'s ("호출 임계 부족" 경고와 같은 식): route length (m) /
     /// SpeedLoaded + LoadTime + UnloadTime + ExtraTime; a container lasts TaktTime × UnitsPerContainer / UnitsPerCycle. Null when a number cannot be used.</summary>
     internal static int? SuggestCall(double lengthM, double speedLoaded, double loadTime, double unloadTime, double extraTime, double takt, double unitsPerCycle, double unitsPerContainer, double safety)
     {
@@ -775,6 +776,27 @@ public static class ExcelTemplate
             v.IgnoreBlanks = true; v.ErrorStyle = XLErrorStyle.Warning; v.ErrorTitle = col; v.ErrorMessage = CpMsg; v.ShowErrorMessage = true;
             var letter = XLHelper.GetColumnLetterFromNumber(lc);
             log?.Add(new ListEdit(sheet, c, 3, LastListRow, $"={ListsSheet}!${letter}$1:${letter}${n}", col, CpMsg, true));
+        }
+    }
+
+    static readonly (string Sheet, string Col, string From, string To)[] Terms =
+    {
+        ("Materials", "Flow", "Supply", "공급"), ("Materials", "Flow", "Output", "출하"),
+        ("AGV_Groups", "SupplyMode", "Call", "호출"), ("AGV_Groups", "SupplyMode", "Cycle", "순환"),
+    };
+
+    /// <summary>Old English Flow / SupplyMode values (any case) become the Korean words; the reader takes both, so this is only for the eye.</summary>
+    static void Korean(XLWorkbook wb, List<string> changes, List<ExcelEdit>? log)
+    {
+        foreach (var g in Terms.GroupBy(t => (t.Sheet, t.Col)))
+        {
+            if (!wb.TryGetWorksheet(g.Key.Sheet, out var ws) || ws.LastRowUsed() is not { } last) continue;
+            var head = ws.Row(1).CellsUsed().FirstOrDefault(x => x.GetString().Trim() == g.Key.Col);
+            if (head == null) continue;
+            int n = 0, c = head.Address.ColumnNumber;
+            for (int r = 3; r <= last.RowNumber(); r++)
+                if (g.FirstOrDefault(t => string.Equals(t.From, ws.Cell(r, c).GetString().Trim(), StringComparison.OrdinalIgnoreCase)) is { To: not null } t) { Set(ws, r, c, t.To, log); n++; }
+            if (n > 0) changes.Add($"{g.Key.Sheet}: {g.Key.Col} {n}칸 한글로 바꿈");
         }
     }
 

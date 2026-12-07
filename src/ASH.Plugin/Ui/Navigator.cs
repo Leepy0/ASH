@@ -3,9 +3,9 @@ namespace ASH.Plugin.Ui;
 /// <summary>One row of the check table in the palette: only problems are listed.</summary>
 public sealed class FindingRow
 {
-    public FindingRow(string kind, string target, string message, double x, double y, bool hasLocation, bool warning = false)
+    public FindingRow(string kind, string target, string message, double x, double y, bool hasLocation, bool warning = false, bool note = false)
     {
-        Kind = kind; Target = target; Message = message; X = x; Y = y; HasLocation = hasLocation; Warning = warning;
+        Kind = kind; Target = target; Message = message; X = x; Y = y; HasLocation = hasLocation; Warning = warning; Note = note;
     }
 
     public string Kind { get; }
@@ -14,8 +14,10 @@ public sealed class FindingRow
     public double X { get; }
     public double Y { get; }
     public bool HasLocation { get; }
-    /// <summary>A finding of the cause analysis (shown as a warning, not an error).</summary>
+    /// <summary>A check finding that does not block a model.</summary>
     public bool Warning { get; }
+    /// <summary>A finding of the static cause analysis: listed as 참고 and not counted, since the counts after a command or a save cannot run it (it reads input.xlsx).</summary>
+    public bool Note { get; }
 }
 
 /// <summary>Where the palette's tables send the drawing: a point to pan to and, when there is one, the object to select.</summary>

@@ -40,13 +40,13 @@ public sealed class RouteCommands
         if (kind != RouteRequest.Kind.Clear)
         {
             input = Load(ed, force: kind == RouteRequest.Kind.List);
-            if (input == null) { PaletteStatus.Set("AGVROUTE: Excel 입력 없음"); return; }
+            if (input == null) { PaletteStatus.Set("AGVROUTE: 입력 파일 없음"); RouteRequest.Materials?.Invoke(null); return; }
             RouteRequest.Materials?.Invoke(input.Materials.Select(m => (m.Material, m.Group)).ToList());
             if (kind == RouteRequest.Kind.List) { PaletteStatus.Set($"AGVROUTE: 자재 {input.Materials.Count}개"); return; }
             if (req == null)
             {
                 var names = input.Materials.Select(m => m.Material).ToList();
-                if (names.Count == 0) { ed.WriteMessage("\nExcel 입력에 자재가 없습니다."); return; }
+                if (names.Count == 0) { ed.WriteMessage("\n엑셀 입력: 자재 없음"); return; }
                 ed.WriteMessage($"\n자재 {names.Count}개: {string.Join(", ", names)}");
                 // bare keywords between the slashes (ZWCAD offers each as a choice); a name with a space cannot be a keyword, pick it in the palette
                 var keys = names.Where(n => n.Length > 0 && !n.Any(char.IsWhiteSpace)).Concat(new[] { ClearKey, ClearKeyAscii }).Distinct().ToArray();
@@ -62,7 +62,7 @@ public sealed class RouteCommands
             var route = RouteView.Build(DrawingReader.Read(db, tr), input!, material);
             if (route == null)
             {
-                ed.WriteMessage($"\n{material}: Excel {input!.RouteSheet}에 경로 행이 없습니다.");
+                ed.WriteMessage($"\n{material}: 엑셀 {input!.RouteSheet}에 경로 행이 없습니다.");
                 PathCommands.FinalStatus = $"AGVROUTE: {material} 루트 행 없음";
                 return erased > 0;
             }

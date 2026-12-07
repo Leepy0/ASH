@@ -309,7 +309,7 @@ public static class JobReport
             Header(ws, r++, "자재", "그룹", "형태", "T/T(초)", "용기당 수량(개)", "호출 임계(용기)", "흐름");
             foreach (var m in v.Input.Materials)
             {
-                Put(ws, r, 1, m.Material); Put(ws, r, 2, m.Group); Put(ws, r, 3, m.Form); Put(ws, r, 4, m.TaktTime); Put(ws, r, 5, m.UnitsPerContainer); Put(ws, r, 6, m.CallThreshold); Put(ws, r, 7, m.IsOutput ? "반출(Output)" : "공급");
+                Put(ws, r, 1, m.Material); Put(ws, r, 2, m.Group); Put(ws, r, 3, m.Form); Put(ws, r, 4, m.TaktTime); Put(ws, r, 5, m.UnitsPerContainer); Put(ws, r, 6, m.CallThreshold); Put(ws, r, 7, m.IsOutput ? "출하" : "공급");
                 r++;
             }
         }

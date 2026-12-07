@@ -34,7 +34,7 @@ public sealed class CpCommands
             while (true)
             {
                 var s = CpSettings.Current;
-                var pr = ed.GetPoint(new PromptPointOptions($"\nCP 위치 [{s.Type} · {AutoNamer.PatternFor(s.Type)}] ({(s.DetailedMode ? "상세" : "연속")} 모드, Enter 종료)") { AllowNone = true });
+                var pr = ed.GetPoint(new PromptPointOptions($"\nCP 위치 [{CpTypes.Korean(s.Type)} · {AutoNamer.PatternFor(s.Type)}] ({(s.DetailedMode ? "상세" : "연속")} 모드, Enter 종료)") { AllowNone = true });
                 if (pr.Status != PromptStatus.OK) break;
                 var hit = Snap(ed, layout, pr.Value.X, pr.Value.Y, maxOffsetM);
                 if (hit == null) continue;
@@ -42,25 +42,25 @@ public sealed class CpCommands
                 var cp = new LayoutCp { Type = s.Type, Group = s.Group, Cap = s.Cap };
                 if (s.DetailedMode)
                 {
-                    var name = Ask(ed, "NAME", AutoNamer.Next(prefix, names));
+                    var name = Ask(ed, "이름", AutoNamer.Next(prefix, names));
                     while (name != null && names.Contains(name))
                     {
                         ed.WriteMessage("\n이미 있는 이름입니다.");
-                        name = Ask(ed, "NAME", AutoNamer.Next(prefix, names));
+                        name = Ask(ed, "이름", AutoNamer.Next(prefix, names));
                     }
-                    var type = name == null ? null : Ask(ed, "TYPE", s.Type)?.ToLowerInvariant();
+                    var type = name == null ? null : Ask(ed, "종류", s.Type)?.ToLowerInvariant();
                     while (type != null && !CpTypes.All.Contains(type))
                     {
                         ed.WriteMessage($"\nTYPE은 {string.Join(", ", CpTypes.All)} 중 하나입니다.");
-                        type = Ask(ed, "TYPE", s.Type)?.ToLowerInvariant();
+                        type = Ask(ed, "종류", s.Type)?.ToLowerInvariant();
                     }
-                    var group = type == null ? null : Ask(ed, "GROUP", s.Group);
+                    var group = type == null ? null : Ask(ed, "그룹", s.Group);
                     while (group != null && !LayoutChecker.IsValidName(group))
                     {
                         ed.WriteMessage("\nGROUP 이름에 공백·예약어·'?'로 시작하는 이름은 쓸 수 없습니다.");
-                        group = Ask(ed, "GROUP", s.Group);
+                        group = Ask(ed, "그룹", s.Group);
                     }
-                    var cap = group == null ? null : Ask(ed, "CAP (숫자 또는 INF=무제한)", CpTypes.FormatCap(type == s.Type ? s.Cap : CpTypes.DefaultCap(type)));
+                    var cap = group == null ? null : Ask(ed, "수용 대수 (숫자 또는 INF=무제한)", CpTypes.FormatCap(type == s.Type ? s.Cap : CpTypes.DefaultCap(type)));
                     if (cap == null) break;
                     cp.Name = name!; cp.Type = type!; cp.Group = group!;
                     cp.Cap = CpTypes.TryParseCap(cap, out var c) ? c : CpTypes.DefaultCap(type);
@@ -152,7 +152,7 @@ public sealed class CpCommands
         DrawingWriter.AddCp(db, tr, cp);
         tr.TransactionManager.QueueForGraphicsFlush();
         doc.TransactionManager.FlushGraphics();
-        doc.Editor.WriteMessage($"\nCP {cp.Name} ({cp.Type}, CAP {CpTypes.FormatCap(cp.Cap)}) 삽입, 경로 {hit.Path.Name}.");
+        doc.Editor.WriteMessage($"\nCP {cp.Name} ({CpTypes.Korean(cp.Type)}, 수용 대수 {CpTypes.FormatCap(cp.Cap)}) 삽입, 경로 {hit.Path.Name}.");
     }
 
     // Enter keeps the default; null on cancel.

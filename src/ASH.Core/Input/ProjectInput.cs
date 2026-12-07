@@ -27,12 +27,13 @@ public sealed record AgvType(string Type, double SpeedLoaded, double SpeedEmpty,
 
 /// <summary>The group is the AutoMod vehicle type (its name is the AGVS vehicle type), so one AgvType can serve several groups.</summary>
 /// <param name="FinishCP">Optional: a vehicle counts as idle from its arrival here on the way home (else from the free-run return time).</param>
-/// <param name="SupplyMode">Call (blank, the default) or Cycle; anything else is reported by the validator.</param>
+/// <param name="SupplyMode">호출/Call (blank, the default) or 순환/Cycle; anything else is reported by the validator.</param>
 public sealed record AgvGroup(string Group, string Type, int MinCount, int MaxCount, List<string> StandbyCPs, string Dispatch, int Row = 0, string? FinishCP = null,
     string SupplyMode = "")
 {
     /// <summary>The vehicles circle their material's route without being called.</summary>
-    public bool IsCycle => string.Equals(SupplyMode?.Trim(), "Cycle", System.StringComparison.OrdinalIgnoreCase);
+    public bool IsCycle => SupplyMode?.Trim() is { } m 
+        && (m == "순환" || string.Equals(m, "Cycle", System.StringComparison.OrdinalIgnoreCase));
 }
 
 public sealed record MaterialInfo(string Material, string Station, string Group, double TaktTime, double UnitsPerCycle,

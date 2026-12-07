@@ -109,6 +109,7 @@ public sealed class CauseCommands
                 if (reply == null) return;
                 try { SendChoice.SaveJob(dir, id); }
                 catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { PluginLog.Write("ash.job.txt", ex); }
+                NextStepsPanel.Recount();
             }
 
             var marks = CauseMarks.Plan(reply.Items, s.Origin, s.Scale);
