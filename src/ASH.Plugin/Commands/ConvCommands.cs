@@ -51,6 +51,7 @@ public sealed class ConvCommands
                 XData.WriteConv(pl, name, label.Handle.ToString(), tr);
             }
             ed.WriteMessage($"\n컨베이어 {ids.Count}개: 새 이름 {named}개, 이름 유지 {kept}개. 흐름 방향은 폴리선을 그린 방향입니다.");
+            PathCommands.ArrowScope = ids.Select(i => i.Handle.ToString()).ToList(); // only these conveyors' arrows
             return true;
         }, refreshArrows: true);
     }

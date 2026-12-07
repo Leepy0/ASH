@@ -53,7 +53,7 @@ public sealed class CheckCommands
                 if (PathCommands.SplitPaths(db, tr, ed, layout.Paths, layout.Tolerance))
                 {
                     changed = true;
-                    DrawingWriter.RefreshDirectionArrows(db, tr); // Run skips the refresh for AGVCHECK
+                    DrawingWriter.RefreshChangedArrows(db, tr); // Run skips the refresh for AGVCHECK: the split paths' arrows only
                 }
                 ed.WriteMessage("\n재검사:");
                 layout = DrawingReader.Read(db, tr);
