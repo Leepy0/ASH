@@ -143,6 +143,14 @@ static class Program
             same &= got == want;
             lines.Add($"{(got == want ? "같음" : "다름")} 상태 줄 \"{raw}\" → \"{got}\"");
         }
+        // every icon is embedded and draws something (a missing or empty Tabler file shows as a blank button)
+        var blank = Enum.GetValues(typeof(ASH.Plugin.Ui.GlyphKind)).Cast<ASH.Plugin.Ui.GlyphKind>().Where(k =>
+        {
+            try { using var b = ASH.Plugin.Ui.Glyphs.Draw(k, 16, Color.Black); for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) if (b.GetPixel(x, y).A > 0) return false; return true; }
+            catch (Exception) { return true; }
+        }).ToList();
+        same &= blank.Count == 0;
+        lines.Add($"{(blank.Count == 0 ? "같음" : "다름")} 아이콘 {Enum.GetValues(typeof(ASH.Plugin.Ui.GlyphKind)).Length}개 그려짐: 빈 것 [{string.Join(", ", blank)}]");
         System.IO.File.WriteAllLines(outPath, lines);
         return same ? 0 : 1;
     }

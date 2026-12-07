@@ -82,7 +82,7 @@ public sealed class CpEditDialog : Form
         string? err = null;
         if (!_useGroup.Checked && !_useCap.Checked && !_useType.Checked) err = "바꿀 항목을 체크하세요.";
         else if (_useGroup.Checked && _group.Text.Trim().Length > 0 && !LayoutChecker.IsValidName(_group.Text.Trim())) err = "그룹 이름에 공백·예약어·'?'로 시작하는 이름은 쓸 수 없습니다.";
-        else if (_useCap.Checked && !CpTypes.TryParseCap(_cap.Text, out _)) err = "수용 대수는 숫자 또는 무제한입니다.";
+        else if (_useCap.Checked && !CpTypes.TryParseCap(_cap.Text, out _)) err = "수용 대수: 숫자 또는 무제한";
         if (err == null) return true;
         MessageBox.Show(this, err, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return false;

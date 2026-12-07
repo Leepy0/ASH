@@ -272,7 +272,7 @@ public class InputValidatorTests
     {
         var p = WithCycleGroup(Enumerable.Range(1, count).Select(k => "C" + k).ToArray());
         var e = Assert.Single(InputValidator.Validate(p, Cps), x => x.Code == FindingCode.InputError);
-        Assert.Equal($"그룹 'G2'은(는) 순환인데 자재가 {count}개입니다. 순환 그룹에는 자재 하나만 둡니다.", e.Message);
+        Assert.Equal($"그룹 'G2' 순환: 자재 {count}개, 1개만", e.Message);
         Assert.Equal("AGV_Groups!4", e.EntityId);
     }
 
@@ -312,7 +312,7 @@ public class InputValidatorTests
         var p = Good();
         p.Groups[0] = p.Groups[0] with { SupplyMode = "Loop" };
         var e = Assert.Single(InputValidator.Validate(p, Cps));
-        Assert.Equal((FindingCode.InputError, "AGV_Groups!3", "그룹 'G1'의 공급 방식 'Loop'은(는) 호출 또는 순환입니다."), (e.Code, e.EntityId, e.Message));
+        Assert.Equal((FindingCode.InputError, "AGV_Groups!3", "그룹 'G1' 공급 방식 'Loop': 호출·순환만"), (e.Code, e.EntityId, e.Message));
     }
 
     [Fact]

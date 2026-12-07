@@ -170,11 +170,11 @@ public static class InputValidator
             if (cps != null)
                 foreach (var cp in g.StandbyCPs.Where(c => !cps.Contains(c))) Err("AGV_Groups", g.Row, i, $"StandbyCP '{cp}'이(가) 레이아웃에 없습니다.");
             var mode = g.SupplyMode.Trim();
-            if (mode.Length > 0 && !new[] { "호출", "순환", "Call", "Cycle" }.Contains(mode, StringComparer.OrdinalIgnoreCase)) Err("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'의 공급 방식 '{mode}'은(는) 호출 또는 순환입니다.");
+            if (mode.Length > 0 && !new[] { "호출", "순환", "Call", "Cycle" }.Contains(mode, StringComparer.OrdinalIgnoreCase)) Err("AGV_Groups", g.Row, i, $"그룹 '{g.Group}' 공급 방식 '{mode}': 호출·순환만");
             if (!g.IsCycle) continue; // keep this the last statement of the loop body
             // a Cycle group circles one material's route (all its station materials) without being called: no standby, no finish
             int n = input.Materials.Where(m => m.Group == g.Group).Select(m => m.SourceName).Distinct().Count();
-            if (n != 1) Err("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'은(는) 순환인데 자재가 {n}개입니다. 순환 그룹에는 자재 하나만 둡니다.");
+            if (n != 1) Err("AGV_Groups", g.Row, i, $"그룹 '{g.Group}' 순환: 자재 {n}개, 1개만");
             if (g.StandbyCPs.Count > 0) Warn("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'은(는) 순환이라 대기 CP를 쓰지 않습니다.");
             if (!string.IsNullOrEmpty(g.FinishCP)) Warn("AGV_Groups", g.Row, i, $"그룹 '{g.Group}'은(는) 순환이라 완료 CP를 쓰지 않습니다.");
         }
@@ -192,7 +192,7 @@ public static class InputValidator
             if (m.Group.Length > 0 && !groups.Contains(m.Group)) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 Group '{m.Group}'이(가) AGV_Groups에 없습니다.");
             foreach (var (col, v) in new[] { ("LoadLength", m.LoadLength), ("LoadWidth", m.LoadWidth), ("LoadHeight", m.LoadHeight) })
                 if (v.HasValue && !(v.Value > 0)) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 {col}은(는) 0보다 커야 합니다(비우면 형태별 기본값).");
-            if (MaterialFlows.Normalize(m.Flow) == null) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 Flow '{m.Flow}'은(는) 알 수 없습니다. (공급 / 출하)");
+            if (MaterialFlows.Normalize(m.Flow) == null) Err("Materials", m.Row, i, $"자재 '{m.Material}' Flow '{m.Flow}': 공급·출하만");
             var form = MaterialForms.Normalize(m.Form);
             if (form == null) Err("Materials", m.Row, i, $"자재 '{m.Material}'의 Form '{m.Form}'은(는) 알 수 없습니다. ({string.Join(" / ", MaterialForms.All)})");
             else

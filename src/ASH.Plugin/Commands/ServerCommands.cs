@@ -62,7 +62,7 @@ public sealed class ServerCommands
         }
         using var client = new JobServerClient(new Uri(url));
         var page = client.PageUri(new JobReceipt { Id = id, Url = "/jobs/" + Uri.EscapeDataString(id) });
-        if (page == null) { Say(ed, "작업 주소가 올바르지 않습니다: " + id); return; }
+        if (page == null) { Say(ed, "작업 주소 오류: " + id); return; }
         ed.WriteMessage("\n" + page);
         PaletteStatus.Set("작업 화면: " + id);
         try { Process.Start(new ProcessStartInfo(page.AbsoluteUri) { UseShellExecute = true }); }

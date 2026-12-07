@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing.Imaging;
 using System.Linq;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using ZwSoft.Windows;
 
 namespace ASH.Plugin.Ui;
@@ -139,19 +137,8 @@ public static class AgvRibbon
         return s;
     }
 
-    // Copies the ARGB pixels directly: GetHbitmap + CreateBitmapSourceFromHBitmap drops the alpha channel (black icon background).
-    private static ImageSource Icon(GlyphKind kind, int px)
-    {
-        using var bmp = Glyphs.Draw(kind, px, Theme.Icon);
-        var data = bmp.LockBits(new System.Drawing.Rectangle(0, 0, px, px), ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        try
-        {
-            var src = BitmapSource.Create(px, px, 96, 96, PixelFormats.Bgra32, null, data.Scan0, data.Stride * px, data.Stride);
-            src.Freeze();
-            return src;
-        }
-        finally { bmp.UnlockBits(data); }
-    }
+    // drawn at the screen's pixels per 96-dpi pixel, so the ribbon shows it unscaled (sharp) at 125-150 %
+    private static ImageSource Icon(GlyphKind kind, int px) => Glyphs.Source(kind, px, Theme.Icon, Theme.K);
 
     private sealed class RibbonCmd : ICommand
     {

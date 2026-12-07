@@ -118,7 +118,7 @@ public sealed class ModelCommands
             }
             if (mode != "O" && cpNames != null) ValidateAndMark(ed, path, dir, cpNames); // red / orange cells for what the checks object to
             ExcelCom.End(); // before the user's Excel opens the file below
-            ed.WriteMessage(mode == "O" ? $"\n기존 엑셀 입력을 엽니다: {path}" : mode == "U" ? $"\n엑셀 입력을 갱신했습니다: {path}" : $"\n엑셀 양식을 만들었습니다: {path}");
+            ed.WriteMessage(mode == "O" ? $"\n엑셀 입력 열기: {path}" : mode == "U" ? $"\n엑셀 입력 갱신: {path}" : $"\n엑셀 양식 생성: {path}");
             try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
             catch (System.ComponentModel.Win32Exception ex) { ed.WriteMessage($"\n엑셀 파일을 열지 못했습니다(연결 프로그램 없음?): {ex.Message}"); }
             Ui.PaletteStatus.Set(mode == "O" ? "AGVEXCEL: 열기" : mode == "U" ? "AGVEXCEL: 갱신" : "AGVEXCEL: 양식 생성");
@@ -186,7 +186,7 @@ public sealed class ModelCommands
         catch (System.Exception ex) when (!(ex is OperationCanceledException))
         {
             PluginLog.Write("Excel marks", ex);
-            ed.WriteMessage("\n엑셀 표시를 하지 못했습니다: " + ex.Message.Split('\n')[0].Trim());
+            ed.WriteMessage("\n엑셀 표시 실패: " + ex.Message.Split('\n')[0].Trim());
         }
     }
 
@@ -234,7 +234,7 @@ public sealed class ModelCommands
             }
             catch (ExportException ex)
             {
-                ed.WriteMessage($"\n모델 생성 중단: 그룹 {ex.Group}에 대기/버퍼 CP가 없습니다.");
+                ed.WriteMessage($"\n모델 생성 중단: 그룹 {ex.Group} 대기·버퍼 CP 없음");
                 return Fail();
             }
             catch (System.Exception ex) when (ex is InvalidOperationException || ex is ArgumentException || ex is FormatException || ex is IOException || ex is UnauthorizedAccessException)

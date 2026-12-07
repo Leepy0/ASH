@@ -437,7 +437,7 @@ public sealed class AgvPaletteControl : UserControl
     {
         var list = new RowList(("자재", 110), ("그룹", 90));
         var info = Theme.Words("", Theme.Note, Theme.Muted);
-        var clear = Theme.Normal("루트 지우기", GlyphKind.Init);
+        var clear = Theme.Normal("루트 지우기", GlyphKind.Erase);
         clear.Height = Theme.H(32, Theme.Body);
         _tip.SetToolTip(clear, "루트 지우기 (AGVROUTE)");
         _tip.SetToolTip(list, "그 자재의 CP와 구간별 최단 경로를 AGV_ROUTE 레이어에 그림 (AGVROUTE)");

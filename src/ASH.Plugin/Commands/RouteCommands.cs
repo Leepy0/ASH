@@ -46,7 +46,7 @@ public sealed class RouteCommands
             if (req == null)
             {
                 var names = input.Materials.Select(m => m.Material).ToList();
-                if (names.Count == 0) { ed.WriteMessage("\n엑셀 입력에 자재가 없습니다."); return; }
+                if (names.Count == 0) { ed.WriteMessage("\n엑셀 입력: 자재 없음"); return; }
                 ed.WriteMessage($"\n자재 {names.Count}개: {string.Join(", ", names)}");
                 // bare keywords between the slashes (ZWCAD offers each as a choice); a name with a space cannot be a keyword, pick it in the palette
                 var keys = names.Where(n => n.Length > 0 && !n.Any(char.IsWhiteSpace)).Concat(new[] { ClearKey, ClearKeyAscii }).Distinct().ToArray();
