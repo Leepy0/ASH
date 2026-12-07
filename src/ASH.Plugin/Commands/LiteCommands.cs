@@ -77,7 +77,7 @@ public sealed class LiteCommands
         if (adjust)
         {
             // every level, for the exclusions as saved: the dialog shows them as they are, they do not follow the ticks
-            var measured = Pump(cmd, "측정 중", Say, (ct, k) => LiteJob.Measure(new LiteBuild(blocks, settings), ct, k));
+            var measured = Pump(cmd, "측정 중", Say, (ct, k, p) => LiteJob.Measure(new LiteBuild(blocks, settings) { Progress = p }, ct, k));
             if (measured == null) { Say(cmd + " 취소"); return; }
             var excluded = new HashSet<string>(settings.ExcludeLayers, StringComparer.Ordinal);
             var rows = blocks.Layers.Where(kv => !LiteLayers.IsAsh(kv.Key)).OrderBy(kv => kv.Key, StringComparer.Ordinal)
@@ -91,7 +91,7 @@ public sealed class LiteCommands
 
         var files = new LiteFiles(dwg, File.Exists(dwg) ? new FileInfo(dwg).Length : 0, dxfPath, reportPath, settingsPath);
         var build = new LiteBuild(blocks, settings);
-        var o = Pump(cmd, "정리 중", Say, (ct, k) => LiteJob.Run(build, log, files, saveSettings, clock, ct, k));
+        var o = Pump(cmd, "정리 중", Say, (ct, k, p) => { build.Progress = p; return LiteJob.Run(build, log, files, saveSettings, clock, ct, k); });
         if (o.Cancelled) { Say(cmd + " 취소"); return; }
         if (o.Failed != null) { Say($"{cmd}: {o.Failed}에 쓰지 못했습니다(다른 프로그램이 열고 있나요?): {o.Why}"); return; }
 
@@ -127,11 +127,17 @@ public sealed class LiteCommands
         }
     }
 
-    /// <summary>Runs work off ZWCAD's thread while this one keeps the window alive, says each level it reports and stops it on Esc (work then answers for itself: a cancelled outcome or null).</summary>
-    private static T Pump<T>(string cmd, string what, Action<string> say, Func<CancellationToken, Action<int>, T> work)
+    private static readonly string[] Phases = { "정리", "크기", "밀도", "쓰기" }; // LiteBuild.Cleaning, Measuring, Density, Writing
+
+    /// <summary>Runs work off ZWCAD's thread while this one keeps the window alive, says the level and the progress it reports and stops it on Esc (work then answers for itself:
+    /// a cancelled outcome or null). A line per new level or phase, else at most every 2 s when the percent moved, and every 10 s regardless, so a stall shows as a still percent.</summary>
+    private static T Pump<T>(string cmd, string what, Action<string> say, Func<CancellationToken, Action<int>, Action<int>, T> work)
     {
         using var esc = new CancellationTokenSource();
-        int level = -1, shown = -1;
+        int level = -1, progress = -1;
+        var shown = (Level: -2, Phase: -1, Pct: -1);
+        var clock = Stopwatch.StartNew();
+        long saidAt = 0;
         var docs = Application.DocumentManager;
         bool activation = false, guarded = false;
         Task<T>? task = null;
@@ -140,11 +146,20 @@ public sealed class LiteCommands
             // the pump below must not switch or close the drawing under ed; if ZWCAD refuses the guard, carry on without it
             try { activation = docs.DocumentActivationEnabled; docs.DocumentActivationEnabled = false; guarded = true; }
             catch (System.Exception ex) { PluginLog.Write(cmd + " activation guard", ex); }
-            task = Task.Run(() => work(esc.Token, k => Volatile.Write(ref level, k)));
+            task = Task.Run(() => work(esc.Token, k => { Volatile.Write(ref progress, -1); Volatile.Write(ref level, k); }, p => Volatile.Write(ref progress, p)));
             while (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(100))
             {
-                int k = Volatile.Read(ref level);
-                if (k != shown) say($"{cmd}: {what} {shown = k}단계…");
+                int k = Volatile.Read(ref level), p = Volatile.Read(ref progress);
+                var now = (Level: k, Phase: p < 0 ? -1 : p / 1000, Pct: p < 0 ? -1 : p % 1000 / 10);
+                long ms = clock.ElapsedMilliseconds;
+                if (now.Level != shown.Level || now.Phase != shown.Phase || ms - saidAt >= 2000 && now.Pct != shown.Pct || ms - saidAt >= 10000)
+                {
+                    shown = now;
+                    saidAt = ms;
+                    long sec = ms / 1000;
+                    string at = now.Phase < 0 ? "" : $" {Phases[Math.Min(now.Phase, Phases.Length - 1)]} {now.Pct}%";
+                    say($"{cmd}: {what}" + (k >= 0 ? $" {k}단계" : "") + at + $" · {(sec >= 60 ? $"{sec / 60}분 {sec % 60}초" : $"{sec}초")}");
+                }
                 if (HostApplicationServices.Current.UserBreak()) esc.Cancel();
                 // a minutes-long wait: without a pump the window goes "not responding" and these lines never paint. After UserBreak, so the pump cannot eat the Esc.
                 System.Windows.Forms.Application.DoEvents();

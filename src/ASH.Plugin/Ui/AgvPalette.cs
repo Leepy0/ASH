@@ -24,6 +24,9 @@ public sealed class AgvPalette
                 set.Add("ASH", new AgvPaletteControl());
                 _set = set;
                 PluginLog.Write("palette created");
+                // Dock only takes effect once the set is visible; done once per session so a user-moved palette stays put
+                set.Visible = true;
+                set.Dock = DockSides.Left;
             }
             _set.Visible = true;
         }

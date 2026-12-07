@@ -62,6 +62,8 @@ internal sealed class LiteSheet
     public Dictionary<string, short> Colors = null!;
     /// <summary>The measured file, once measured: total, and per original layer.</summary>
     public long Size = -1;
+    /// <summary>Entities one pass over Places streams, at most (the progress plan).</summary>
+    public long Work;
     public Dictionary<string, (int Count, long Bytes)> Tally = null!;
 
     public void Begin(TextWriter w) => LiteDxfWriter.Begin(w, Box, Layers.Keys, Names, Colors, Sx, Sy, Decimals);
@@ -88,6 +90,57 @@ public sealed class LiteBuild
     public const int MaxPlaces = 16_000_000;
     /// <summary>Looked at between nodes and instances: cleaning, measuring and the histogram stop with OperationCanceledException. Clear it before writing a file.</summary>
     public CancellationToken Cancel { get; set; }
+    /// <summary>Heard as the work goes: phase * 1000 + per mille of that phase, phases <see cref="Cleaning"/>, <see cref="Measuring"/>, <see cref="Density"/>, <see cref="Writing"/>.
+    /// Never goes down within one level (a level runs cleaning then measuring); a cached step says nothing.</summary>
+    public Action<int>? Progress { get; set; }
+    public const int Cleaning = 0, Measuring = 1, Density = 2, Writing = 3;
+
+    long _done, _cap, _total, _tick;
+    int _phase, _said;
+
+    /// <summary>A phase of total work units (entities): what Step counts, capped at _cap so an overestimated node cannot run ahead of the next.</summary>
+    void Begin(int phase, long total)
+    {
+        (_phase, _done, _total, _cap, _said) = (phase, 0, Math.Max(1, total), Math.Max(1, total), -1);
+        Say();
+    }
+
+    void Step(long n = 1)
+    {
+        _done = Math.Min(_cap, _done + n);
+        if ((++_tick & 1023) == 0) Say();
+    }
+
+    /// <summary>Jumps to <paramref name="done"/> (the plan, once a part is over) and lets the next part run up to <paramref name="cap"/>.</summary>
+    void Reach(long done, long cap)
+    {
+        (_done, _cap) = (Math.Max(_done, done), Math.Min(_total, cap));
+        Say();
+    }
+
+    void Say()
+    {
+        if (Progress == null) return;
+        int v = _phase * 1000 + (int)Math.Min(999, _done * 1000 / _total); // 999: the next phase's 0 is the end of this one
+        if (v <= _said) return;
+        _said = v;
+        Progress(v);
+    }
+
+    /// <summary>Raw entities a definition places, its own and its children's through every kept use: the work units of cleaning and the density walk.</summary>
+    long[] Expanded(List<int> order, HashSet<(int, int)> cut)
+    {
+        var e = new long[_src.Defs.Count];
+        for (int k = order.Count - 1; k >= 0; k--)
+        {
+            int d = order[k];
+            var def = _src.Defs[d];
+            e[d] = def.Geo.Count;
+            for (int i = 0; i < def.Uses.Count; i++)
+                if (!cut.Contains((d, i))) e[d] += e[def.Uses[i].Def];
+        }
+        return e;
+    }
 
     readonly LiteBlocks _src;
     readonly HashSet<string> _exclude;
@@ -146,13 +199,30 @@ public sealed class LiteBuild
                     if (!cut.Contains((d, i)) && Child(nd, defs[d].Uses[i]) is (var tilted, var linear, _, var scale))
                         Node(defs[d].Uses[i].Def, tilted, linear, scale);
 
-        // 3. leaves first
+        // 3. leaves first. Work per node: its own geometry, plus (blob step on) its children's placed geometry streamed twice, at most
+        var raw = Expanded(order, cut);
+        bool streams = t.DenseMmPerM2 > 0;
+        long Work(LiteNode nd)
+        {
+            var def = defs[nd.Def];
+            long w = def.Geo.Count;
+            if (streams)
+                for (int i = 0; i < def.Uses.Count; i++)
+                    if (!cut.Contains((nd.Def, i))) w += 2 * raw[def.Uses[i].Def];
+            return w;
+        }
+        Begin(Cleaning, run.Nodes.Sum(Work));
+        long plan = 0;
         for (int k = order.Count - 1; k >= 0; k--)
             foreach (var nd in byDef[order[k]])
             {
                 Cancel.ThrowIfCancellationRequested();
+                long start = plan;
+                plan += Work(nd);
+                Reach(start, plan);
                 Process(nd, run, i => !cut.Contains((nd.Def, i)), (def, tilted, linear) => nodes[(def, tilted, linear)]);
             }
+        Reach(plan, plan);
         return _last = run;
     }
 
@@ -207,6 +277,7 @@ public sealed class LiteBuild
         foreach (var g in def.Geo)
             if (g.Layer == "0" || !Excluded(g.Layer)) flat.Add(Flatten.To2D(g, nd.Linear, tol, g.Layer));
         var own = LitePipeline.Run(flat, t, nd.ScaleMax, run.Stats);
+        Step(def.Geo.Count);
 
         var uses = new List<LiteUse>();
         for (int i = 0; i < def.Uses.Count; i++)
@@ -255,6 +326,7 @@ public sealed class LiteBuild
         {
             var layer = e.Layer == "0" ? inherit : e.Layer;
             if (e.Layer == "0" && layer != null && Excluded(layer)) continue;
+            Step();
             yield return CurveApprox.Transform(e, xf, tol, layer ?? "0");
         }
         foreach (var u in n.Uses)
@@ -324,12 +396,14 @@ public sealed class LiteBuild
     {
         double perMm = Thresholds(0).UnitsPerMm, tol = LiteLevels.Table[0].ToleranceMm * perMm;
         long chords = 0, lines = 0;
+        Begin(Density, Expanded(Order(out var cut), cut)[_src.Root]);
         var h = LiteStat.Histogram(Raw(_src.Root, Affine3.Identity, "0", new bool[_src.Defs.Count], 0, tol).TakeWhile(_ => chords++ < Budget)
             .Select(s =>
             {
                 if (s != default) lines++;
                 return (s.Item1 / perMm, s.Item2 / perMm, s.Item3 / perMm, s.Item4 / perMm);
             }), 1000);
+        Reach(_total, _total);
         return h with { Cut = chords > Budget, Lines = lines };
     }
 
@@ -381,6 +455,7 @@ public sealed class LiteBuild
         yield return default; // an empty chord per visit: a fan-out of empty blocks has to meet the budget too
         foreach (var g in _src.Defs[def].Geo)
         {
+            Step();
             var layer = g.Layer == "0" ? inherit : g.Layer;
             if (Excluded(layer)) continue;
             foreach (var s in LiteStat.Segments(new[] { Flatten.To2D(g, xf, tol, layer) }, tol)) yield return s;
@@ -409,6 +484,7 @@ public sealed class LiteBuild
         int count = 0, deduped = 0;
         long dedupedBytes = 0;
 
+        Begin(Writing, sheet.Work);
         sheet.Begin(w);
         foreach (var e in Entities(run, sheet))
         {
@@ -423,6 +499,7 @@ public sealed class LiteBuild
             count++;
         }
         LiteDxfWriter.End(w);
+        Reach(_total, _total);
         var box = sheet.Box;
         var ext = box.IsEmpty ? box : new LiteBox { MinX = box.MinX - sheet.Sx, MinY = box.MinY - sheet.Sy, MaxX = box.MaxX - sheet.Sx, MaxY = box.MaxY - sheet.Sy };
         return new LiteResult(sheet.Sx, sheet.Sy, ext, written, count, deduped, dedupedBytes);
@@ -431,8 +508,10 @@ public sealed class LiteBuild
     /// <summary>The whole file through a counting writer, duplicates included (R20).</summary>
     LiteSheet Measured(LiteRun run)
     {
+        bool made = run.Sheet == null;
         var sheet = Sheet(run);
         if (sheet.Size >= 0) return sheet;
+        if (!made) Begin(Measuring, sheet.Work);
         var cw = new LiteDxfWriter.CountingWriter();
         var tally = new Dictionary<string, (int Count, long Bytes)>(StringComparer.Ordinal);
         sheet.Begin(cw);
@@ -444,6 +523,7 @@ public sealed class LiteBuild
             tally[e.Layer] = (x.Count + 1, x.Bytes + cw.Count - before);
         }
         LiteDxfWriter.End(cw);
+        Reach(_total, _total);
         sheet.Tally = tally;
         sheet.Size = cw.Count;
         return sheet;
@@ -487,7 +567,10 @@ public sealed class LiteBuild
                 if (l.Count == 0 || l[l.Count - 1] != pi) l.Add(pi); // "0" and the layer it inherits are one visit
             }
         }
+        sheet.Work = sheet.Places.Sum(p => (long)p.Node.Own.Count);
+        Begin(Measuring, 2 * sheet.Work); // this pass and the measure's
         foreach (var e in Entities(run, sheet)) e.Extend(ref sheet.Box);
+        Reach(sheet.Work, 2 * sheet.Work);
         if (!sheet.Box.IsEmpty) (sheet.Sx, sheet.Sy) = (Shift(sheet.Box.MinX, t.InsUnits), Shift(sheet.Box.MinY, t.InsUnits));
         sheet.Names = LiteLayers.R12Names(_src.Layers.Keys.Concat(sheet.Layers.Keys));
         sheet.Colors = _src.Layers.ToDictionary(kv => kv.Key, kv => kv.Value.Color, StringComparer.Ordinal);
@@ -508,7 +591,11 @@ public sealed class LiteBuild
                 IEnumerable<int> at = inherit == layer && n.ByLayer!.ContainsKey("0")
                     ? Enumerable.Range(0, n.Own.Count).Where(i => n.Own[i].Layer == "0" || n.Own[i].Layer == layer) // both kinds, original order
                     : n.ByLayer![layer];
-                foreach (int i in at) yield return CurveApprox.Transform(n.Own[i], xf, tol, layer);
+                foreach (int i in at)
+                {
+                    Step();
+                    yield return CurveApprox.Transform(n.Own[i], xf, tol, layer);
+                }
             }
         }
     }
