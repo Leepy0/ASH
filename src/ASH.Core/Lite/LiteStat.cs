@@ -29,6 +29,12 @@ public static class LiteStat
         if ((Math.Abs(dx) + Math.Abs(dy)) / cellSize > 4e6) return; // decided before casting: huge values would overflow the long cell indices
         long ax = (long)Math.Floor(Math.Min(x1, x2) / cellSize), bx = (long)Math.Floor(Math.Max(x1, x2) / cellSize);
         long ay = (long)Math.Floor(Math.Min(y1, y2) / cellSize), by = (long)Math.Floor(Math.Max(y1, y2) / cellSize);
+        if (ax == bx && ay == by)
+        {
+            // one cell, the common case: what the loop below reports for ts = {0, 1}, the same arithmetic, without a list per segment
+            cell((long)Math.Floor((x1 + dx * 0.5) / cellSize), (long)Math.Floor((y1 + dy * 0.5) / cellSize), len);
+            return;
+        }
         var ts = new List<double> { 0, 1 };
         if (dx != 0) for (long k = ax + 1; k <= bx; k++) { double t = (k * cellSize - x1) / dx; if (t > 0 && t < 1) ts.Add(t); }
         if (dy != 0) for (long k = ay + 1; k <= by; k++) { double t = (k * cellSize - y1) / dy; if (t > 0 && t < 1) ts.Add(t); }

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace ASH.Core.Lite;
 
@@ -24,25 +25,41 @@ public static class LiteJob
 
     /// <summary>Picks the level (R21: a saved one is used as it is, auto starts at 0), then writes the DXF, the report and the settings. ct stops it up to the first file, never after:
     /// a cancelled run leaves the folder as it was. The DXF and the report go to .tmp files and replace the old pair only once both are whole and neither old file is held open, so a failed
-    /// run leaves the previous result as it was. saveSettings = false keeps a settings file that could not be read from being replaced. measuring hears each level before its cleaning.</summary>
+    /// run leaves the previous result as it was. saveSettings = false keeps a settings file that could not be read from being replaced. measuring hears each level before its cleaning.
+    /// The density table of the report walks the raw drawing apart from every level, so it runs on its own thread beside the level choice and is awaited after it.</summary>
     public static LiteOutcome Run(LiteBuild b, LiteReadLog log, LiteFiles f, bool saveSettings, Stopwatch clock, CancellationToken ct, Action<int> measuring)
     {
         int level;
         LiteStat.Hist density;
         b.Cancel = ct;
-        try
+        using (var stop = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
-            if (b.Settings.Level is int saved)
+            var hist = Task.Run(() => b.Histogram(stop.Token, false));
+            try
             {
-                level = saved;
-                measuring(level);
-                b.Total(level);
+                if (b.Settings.Level is int saved)
+                {
+                    level = saved;
+                    measuring(level);
+                    b.Total(level);
+                }
+                else level = b.ChooseLevel(LiteLevels.TargetBytes, measuring);
+                if (!hist.IsCompleted) b.Progress?.Invoke(LiteBuild.Density * 1000); // the wait shows as the density phase, not as a still size
+                density = hist.GetAwaiter().GetResult();
+                ct.ThrowIfCancellationRequested();
             }
-            else level = b.ChooseLevel(LiteLevels.TargetBytes, measuring);
-            density = b.Histogram();
-            ct.ThrowIfCancellationRequested();
+            catch (OperationCanceledException) { return new LiteOutcome(Cancelled: true); }
+            finally
+            {
+                // never leave the walk running behind an error or a cancel
+                if (!hist.IsCompleted)
+                {
+                    stop.Cancel();
+                    try { hist.Wait(); }
+                    catch (AggregateException) { }
+                }
+            }
         }
-        catch (OperationCanceledException) { return new LiteOutcome(Cancelled: true); }
         b.Cancel = default; // a half-written DXF is worse than a late Esc
 
         string at = f.Dxf, dxfTmp = f.Dxf + Tmp, reportTmp = f.Report + Tmp;
