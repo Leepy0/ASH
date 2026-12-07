@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using ZwSoft.Windows;
+using ZwApp = ZwSoft.ZwCAD.ApplicationServices.Application;
 
 namespace ASH.Plugin.Ui;
 
@@ -16,6 +17,9 @@ public static class AgvRibbon
     // the split buttons' choices, to tick the current type/kind when the palette or the ribbon changes it
     private static readonly List<(RibbonButton Button, RibbonChoice Choice)> _choices = new List<(RibbonButton, RibbonChoice)>();
     private static bool _listening;
+    // one entry per button image, to redraw them when the ribbon theme changes
+    private static readonly List<Action> _paint = new List<Action>();
+    private static System.Drawing.Color _iconColor = Theme.RibbonIcon(null);
 
     /// <summary>Adds the tab unless the ribbon is missing (not created yet) or already has it.</summary>
     public static void EnsureBuilt()
@@ -23,6 +27,8 @@ public static class AgvRibbon
         var ribbon = ComponentManager.Ribbon;
         if (ribbon == null || Find(ribbon) != null) return;
         _choices.Clear();
+        _paint.Clear();
+        _iconColor = Theme.RibbonIcon(ReadColorTheme());
         var tab = new RibbonTab { Title = "ASH", Id = TabId };
         foreach (var p in RibbonPlan.Build()) tab.Panels.Add(Panel(p));
         ribbon.Tabs.Add(tab);
@@ -33,6 +39,25 @@ public static class AgvRibbon
             Line3dSettings.KindChanged += Tick;
         }
         Tick();
+    }
+
+    private static object? ReadColorTheme()
+    {
+        try { return ZwApp.GetSystemVariable("COLORTHEME"); }
+        catch (Exception) { return null; } // no such variable: treated as dark
+    }
+
+    /// <summary>COLORTHEME changed: redraws every button image in the new colour.</summary>
+    public static void OnThemeChanged()
+    {
+        try
+        {
+            var c = Theme.RibbonIcon(ReadColorTheme());
+            if (c == _iconColor) return;
+            _iconColor = c;
+            foreach (var p in _paint) p();
+        }
+        catch (Exception ex) { PluginLog.Write("ribbon theme", ex); }
     }
 
     public static void Remove()
@@ -87,30 +112,38 @@ public static class AgvRibbon
         return new RibbonPanel { Source = src };
     }
 
-    private static RibbonButton Button(string text, GlyphKind glyph, CmdItem c, bool large) => new RibbonButton
+    private static RibbonButton Button(string text, GlyphKind glyph, CmdItem c, bool large)
     {
-        Text = text, ShowText = true, ShowImage = true, ToolTip = c.Tip,
-        Size = large ? RibbonItemSize.Large : RibbonItemSize.Standard,
-        Orientation = large ? Orientation.Vertical : Orientation.Horizontal,
-        Image = Icon(glyph, 16), LargeImage = Icon(glyph, 32),
-        CommandParameter = c, CommandHandler = RibbonCmd.Instance,
-    };
+        var b = new RibbonButton
+        {
+            Text = text, ShowText = true, ShowImage = true, ToolTip = c.Tip,
+            Size = large ? RibbonItemSize.Large : RibbonItemSize.Standard,
+            Orientation = large ? Orientation.Vertical : Orientation.Horizontal,
+            CommandParameter = c, CommandHandler = RibbonCmd.Instance,
+        };
+        Paint(() => { b.Image = Icon(glyph, 16); b.LargeImage = Icon(glyph, 32); });
+        return b;
+    }
+
+    private static void Paint(Action a) { a(); _paint.Add(a); }
 
     private static RibbonMenuButton Menu(RibbonEntry e)
     {
         var m = new RibbonMenuButton
         {
             Text = e.Text, ShowText = true, ShowImage = true, ToolTip = e.Text, Size = RibbonItemSize.Standard, Orientation = Orientation.Horizontal,
-            Image = Icon(e.Glyph, 16), LargeImage = Icon(e.Glyph, 32),
         };
+        Paint(() => { m.Image = Icon(e.Glyph, 16); m.LargeImage = Icon(e.Glyph, 32); });
         foreach (var c in e.Items)
         {
             if (c.Separator && m.Items.Count > 0) m.Items.Add(new RibbonSeparator());
-            m.Items.Add(new RibbonMenuItem
+            var mi = new RibbonMenuItem
             {
-                Text = c.Text, ShowText = true, ShowImage = true, ToolTip = c.Tip, Image = Icon(c.Glyph, 16),
+                Text = c.Text, ShowText = true, ShowImage = true, ToolTip = c.Tip,
                 CommandParameter = c, CommandHandler = RibbonCmd.Instance,
-            });
+            };
+            Paint(() => mi.Image = Icon(c.Glyph, 16));
+            m.Items.Add(mi);
         }
         return m;
     }
@@ -121,24 +154,26 @@ public static class AgvRibbon
         var s = new RibbonSplitButton
         {
             Text = e.Text, ShowText = true, ShowImage = true, ToolTip = e.Command!.Tip, Size = RibbonItemSize.Large, Orientation = Orientation.Vertical,
-            Image = Icon(e.Glyph, 16), LargeImage = Icon(e.Glyph, 32), IsSplit = true, IsSynchronizedWithCurrentItem = false,
+            IsSplit = true, IsSynchronizedWithCurrentItem = false,
             CommandParameter = e.Command, CommandHandler = RibbonCmd.Instance,
         };
+        Paint(() => { s.Image = Icon(e.Glyph, 16); s.LargeImage = Icon(e.Glyph, 32); });
         foreach (var c in e.Choices)
         {
             var b = new RibbonButton
             {
-                Text = c.Text, ShowText = true, ShowImage = true, ToolTip = $"{c.Text} · {e.Text} ({e.Command.Cmd})", Image = Icon(e.Glyph, 16),
+                Text = c.Text, ShowText = true, ShowImage = true, ToolTip = $"{c.Text} · {e.Text} ({e.Command.Cmd})",
                 IsCheckable = true, CommandParameter = c, CommandHandler = RibbonCmd.Instance,
             };
+            Paint(() => b.Image = Icon(e.Glyph, 16));
             _choices.Add((b, c));
             s.Items.Add(b);
         }
         return s;
     }
 
-    // drawn at the screen's pixels per 96-dpi pixel, so the ribbon shows it unscaled (sharp) at 125-150 %
-    private static ImageSource Icon(GlyphKind kind, int px) => Glyphs.Source(kind, px, Theme.Icon, Theme.K);
+    // ribbon colour follows COLORTHEME (Theme.RibbonIcon); drawn at the screen's pixels per 96-dpi pixel, so the ribbon shows it unscaled (sharp) at 125-150 %
+    private static ImageSource Icon(GlyphKind kind, int px) => Glyphs.Source(kind, px, _iconColor, Theme.K);
 
     private sealed class RibbonCmd : ICommand
     {

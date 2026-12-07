@@ -21,6 +21,8 @@ public static class Theme
     public static readonly Color Text = ColorTranslator.FromHtml("#1F2328");
     public static readonly Color Muted = ColorTranslator.FromHtml("#6B7280");
     public static readonly Color Icon = ColorTranslator.FromHtml("#4B5563");
+    /// <summary>Ribbon icon colour for the ZWCAD COLORTHEME value (palette icons keep <see cref="Icon"/>).</summary>
+    public static Color RibbonIcon(object? colorTheme) => ColorTranslator.FromHtml(ASH.Core.Settings.RibbonTheme.IconHex(colorTheme));
     public static readonly Color Accent = ColorTranslator.FromHtml("#2F6FED");
     public static readonly Color Ok = ColorTranslator.FromHtml("#1E7B34");
     /// <summary>Warning text (cause findings in the problem list).</summary>
