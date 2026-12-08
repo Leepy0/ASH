@@ -251,6 +251,7 @@ public static class DrawingWriter
         ObjectId id;
         try { id = ms.AppendEntity(e); } catch { e.Dispose(); throw; } // not database-resident yet: nobody else will dispose it
         tr.AddNewlyCreatedDBObject(e, true);
+        DrawingReader.NoteAppended(db, id);
         return id;
     }
 }
