@@ -199,18 +199,22 @@ public static class DrawingReader
     }
 
     /// <summary>`using (DrawingReader.ShareScans(db))` around one command: its model-space scans share one selection (ZWCAD's SelectAll walks the whole
-    /// database each time, so a path drawn on a drawing with many other objects paid for it six or more times). Objects appended to model space
-    /// meanwhile join the shared list (callers filter by layer and block anyway), erased ones drop out. A nested call for the same drawing does nothing.</summary>
+    /// database each time, so a path drawn on a drawing with many other objects paid for it six or more times). Objects that DrawingWriter appends to
+    /// model space meanwhile join the shared list (<see cref="NoteAppended"/>; callers filter by layer and block anyway), erased ones drop out.
+    /// No Database.ObjectAppended handler: in ZWCAD, touching the new object in that event left ASH's new paths and arrows undrawn (even after REGEN).
+    /// A nested call for the same drawing does nothing.</summary>
     internal static IDisposable ShareScans(Database db)
     {
         if (_shared != null && _shared.Db == db) return NoScope.Instance;
-        ObjectId ms;
-        using (var t = db.TransactionManager.StartOpenCloseTransaction()) ms = ((BlockTable)t.GetObject(db.BlockTableId, OpenMode.ForRead))[BlockTableRecord.ModelSpace];
-        var prev = _shared;
-        var sh = new Shared(db, ms) { Prev = prev };
-        db.ObjectAppended += sh.OnAppended;
+        var sh = new Shared(db) { Prev = _shared };
         _shared = sh;
         return sh;
+    }
+
+    /// <summary>An object appended to model space by ASH (DrawingWriter.Append) joins the shared list, so later scans in the same command see it.</summary>
+    internal static void NoteAppended(Database db, ObjectId id)
+    {
+        if (_shared is { Ids: { } ids } sh && sh.Db == db) ids.Add(id);
     }
 
     static Shared? _shared;
@@ -224,24 +228,15 @@ public static class DrawingReader
     sealed class Shared : IDisposable
     {
         public readonly Database Db;
-        readonly ObjectId _ms;
-        public List<ObjectId>? Ids;
+        public List<ObjectId>? Ids; // null until the first scan: that scan sees what was appended before it
         public Shared? Prev;
         bool _done;
-        public Shared(Database db, ObjectId ms) { Db = db; _ms = ms; }
-
-        public void OnAppended(object sender, ObjectEventArgs e)
-        {
-            // before the first scan nothing is listed yet: that scan sees the object itself
-            if (Ids != null && e.DBObject is Entity en && en.OwnerId == _ms) Ids.Add(en.ObjectId);
-        }
+        public Shared(Database db) { Db = db; }
 
         public void Dispose()
         {
             if (_done) return;
             _done = true;
-            try { Db.ObjectAppended -= OnAppended; }
-            catch (System.Exception ex) { PluginLog.Write("ASH 개체 목록 공유 해제", ex); }
             if (_shared == this) _shared = Prev;
         }
     }
