@@ -66,7 +66,7 @@ sealed class MainForm : Form
     {
         _args = args;
         var autoCheck = !args.Contains(SetupUpdate.SkipCheckArg, StringComparer.OrdinalIgnoreCase);
-        Text = "LSH 설치 — Logistics Simul Helper";
+        Text = "LSH 설치 — Logistics Simulation Helper";
         Font = new Font("Segoe UI", 9.5f);
         BackColor = Back;
         AutoScaleMode = AutoScaleMode.Dpi;

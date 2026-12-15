@@ -20,7 +20,7 @@ public static class InstallPlanner
         "SixLabors.Fonts.dll", "System.Buffers.dll", "System.IO.Packaging.dll", "System.Memory.dll", "System.Numerics.Vectors.dll",
         "System.Runtime.CompilerServices.Unsafe.dll", "XLParser.dll",
     };
-    const string Description = "LSH - Logistics Simul Helper";
+    const string Description = "LSH - Logistics Simulation Helper";
 
     /// <param name="reg">
     /// Enumerates language sub-keys for installs whose Language is empty, and checks that a known-language HKCU profile

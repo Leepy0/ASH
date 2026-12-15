@@ -7,7 +7,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Prefer32Bit>false</Prefer32Bit>
     <AssemblyTitle>LSH 설치</AssemblyTitle>
-    <Product>LSH - Logistics Simul Helper</Product>
+    <Product>LSH - Logistics Simulation Helper</Product>
   </PropertyGroup>
 
   <ItemGroup>
