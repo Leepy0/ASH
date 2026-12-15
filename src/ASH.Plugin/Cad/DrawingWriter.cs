@@ -97,26 +97,31 @@ public static class DrawingWriter
 
     /// <summary>Lines, arcs and polylines on a path layer without ASH path data (moved there with the properties panel or LAYMCH instead of AGVCONVERT)
     /// get it: a free P### name, the layer's type, drawn direction. Without it they read as "?handle" paths that every check calls an invalid name.
-    /// Objects on locked layers are left as they are. Returns the new names by handle, in drawing order.</summary>
+    /// A copy of a path (COPY, paste: the path data comes along) gets a free name too; the oldest object (lowest handle) keeps the name.
+    /// Objects on locked layers are left as they are. Returns the new names by handle.</summary>
     public static List<(string Handle, string Name)> NameUntaggedPaths(Database db, Transaction tr)
     {
+        var tagged = new List<(ObjectId Id, long Handle, string Name)>();
         var untagged = new List<ObjectId>();
-        var names = new List<string>();
         foreach (var id in DrawingReader.ModelSpace(db, tr, OpenMode.ForRead))
         {
             if (!(tr.GetObject(id, OpenMode.ForRead) is Entity e) || e.IsErased || !Conventions.PathLayers.Any(l => DrawingReader.Eq(e.Layer, l))) continue;
-            if (XData.ReadPath(e) is { } x) names.Add(x.Name);
-            else if (DrawingReader.Segments(e) is { Count: > 0 }) untagged.Add(id); // DrawingReader reads exactly these as paths
+            if (DrawingReader.Segments(e) is not { Count: > 0 }) continue; // DrawingReader reads exactly these as paths
+            if (XData.ReadPath(e) is { } x) tagged.Add((id, e.Handle.Value, x.Name));
+            else untagged.Add(id);
         }
+        var names = tagged.Select(t => t.Name).ToList();
+        var copies = tagged.GroupBy(t => t.Name).Where(g => g.Count() > 1).SelectMany(g => g.OrderBy(t => t.Handle).Skip(1)).OrderBy(t => t.Handle).Select(t => t.Id);
         var res = new List<(string, string)>();
-        foreach (var id in untagged)
+        foreach (var id in copies.Concat(untagged))
         {
             var e = (Entity)tr.GetObject(id, OpenMode.ForRead);
             if (((LayerTableRecord)tr.GetObject(e.LayerId, OpenMode.ForRead)).IsLocked) continue;
+            var x = XData.ReadPath(e);
             var name = ASH.Core.Traffic.AutoNamer.Next("P", names);
             names.Add(name);
             e.UpgradeOpen();
-            XData.WritePath(e, name, false, Conventions.KindOfLayer(e.Layer), tr);
+            XData.WritePath(e, name, x?.Reversed ?? false, x.HasValue ? (x.Value.IsSpur, x.Value.IsTwoWay, x.Value.IsCrab) : Conventions.KindOfLayer(e.Layer), tr);
             res.Add((e.Handle.ToString(), name));
         }
         return res;

@@ -748,13 +748,13 @@ public sealed class PathCommands
                 FullArrows = false;
                 bool changed;
                 DrawingWriter.TrackArrows(new DrawingWriter.ArrowChanges());
-                // lines put on a path layer by hand: named before the body, so its reads, checks and new names see real paths
+                // lines put on a path layer by hand, and copies of paths: named before the body, so its reads, checks and new names see real paths
                 List<(string Handle, string Name)> named;
                 using (PluginLog.Time(cmd + " 이름 없는 경로")) named = nameUntagged ? DrawingWriter.NameUntaggedPaths(doc.Database, tr) : new List<(string Handle, string Name)>();
                 if (named.Count > 0)
                     doc.Editor.WriteMessage(named.Count == 1
-                        ? $"\n경로 레이어의 이름 없는 선에 이름 {named[0].Name} 부여 (종류는 레이어 기준, 방향은 그린 방향)."
-                        : $"\n경로 레이어의 이름 없는 선 {named.Count}개에 이름 {named[0].Name} ~ {named[named.Count - 1].Name} 부여 (종류는 레이어 기준, 방향은 그린 방향).");
+                        ? $"\n이름 없는(경로 레이어로 옮긴) 선 또는 복사로 이름이 겹친 경로에 새 이름 {named[0].Name} 부여."
+                        : $"\n이름 없는(경로 레이어로 옮긴) 선 또는 복사로 이름이 겹친 경로 {named.Count}개에 새 이름 {named[0].Name} ~ {named[named.Count - 1].Name} 부여.");
                 try { using (PluginLog.Time(cmd + " 본문")) changed = body(doc.Database, tr); }
                 catch { DrawingWriter.TrackArrows(null); throw; }
                 using (PluginLog.Time(cmd + " 그룹 목록")) RefreshCpGroups(doc.Database, tr);
