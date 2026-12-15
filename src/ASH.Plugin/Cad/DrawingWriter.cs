@@ -85,6 +85,7 @@ public static class DrawingWriter
         foreach (var p in add)
         {
             var pl = ToPolyline(p);
+            ShowLayer(db, tr, pl.Layer);
             var id = Append(db, tr, pl);
             XData.WritePath(pl, p.Name, false, (p.IsSpur, p.IsTwoWay, p.IsCrab), tr);
             p.Id = pl.Handle.ToString();
@@ -92,6 +93,47 @@ public static class DrawingWriter
             added.Add(id);
         }
         return added;
+    }
+
+    /// <summary>Lines, arcs and polylines on a path layer without ASH path data (moved there with the properties panel or LAYMCH instead of AGVCONVERT)
+    /// get it: a free P### name, the layer's type, drawn direction. Without it they read as "?handle" paths that every check calls an invalid name.
+    /// Objects on locked layers are left as they are. Returns the new names by handle, in drawing order.</summary>
+    public static List<(string Handle, string Name)> NameUntaggedPaths(Database db, Transaction tr)
+    {
+        var untagged = new List<ObjectId>();
+        var names = new List<string>();
+        foreach (var id in DrawingReader.ModelSpace(db, tr, OpenMode.ForRead))
+        {
+            if (!(tr.GetObject(id, OpenMode.ForRead) is Entity e) || e.IsErased || !Conventions.PathLayers.Any(l => DrawingReader.Eq(e.Layer, l))) continue;
+            if (XData.ReadPath(e) is { } x) names.Add(x.Name);
+            else if (DrawingReader.Segments(e) is { Count: > 0 }) untagged.Add(id); // DrawingReader reads exactly these as paths
+        }
+        var res = new List<(string, string)>();
+        foreach (var id in untagged)
+        {
+            var e = (Entity)tr.GetObject(id, OpenMode.ForRead);
+            if (((LayerTableRecord)tr.GetObject(e.LayerId, OpenMode.ForRead)).IsLocked) continue;
+            var name = ASH.Core.Traffic.AutoNamer.Next("P", names);
+            names.Add(name);
+            e.UpgradeOpen();
+            XData.WritePath(e, name, false, Conventions.KindOfLayer(e.Layer), tr);
+            res.Add((e.Handle.ToString(), name));
+        }
+        return res;
+    }
+
+    /// <summary>A path layer that is off or frozen is turned on and thawed before ASH puts a path on it: a new path there would look as if the source
+    /// lines had vanished (AGVCONVERT erases them), even after REGEN. Logged, so plugin.log tells when this happened.</summary>
+    static void ShowLayer(Database db, Transaction tr, string layer)
+    {
+        var lt = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+        if (!lt.Has(layer)) return;
+        var l = (LayerTableRecord)tr.GetObject(lt[layer], OpenMode.ForRead);
+        if (!l.IsOff && !l.IsFrozen) return;
+        PluginLog.Write($"경로 레이어 {layer}: 꺼짐={l.IsOff}, 동결={l.IsFrozen} → 켜고 동결 해제");
+        l.UpgradeOpen();
+        l.IsOff = false;
+        if (l.IsFrozen && l.ObjectId != db.Clayer) l.IsFrozen = false;
     }
 
     /// <summary>Paths a command added and the arrow positions of the ones it erased (by <see cref="ReplacePaths"/>), so only their arrows are redrawn.</summary>
