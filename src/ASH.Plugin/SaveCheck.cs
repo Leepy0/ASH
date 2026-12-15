@@ -107,7 +107,7 @@ internal static class SaveCheck
     {
         try
         {
-            var sf = Path.Combine(Path.GetDirectoryName(file) ?? "", ExportCommands.SettingsFileName);
+            var sf = ASH.Core.Settings.ProjectFiles.Pick(Path.GetDirectoryName(file) ?? "", ExportCommands.SettingsFileName);
             if (File.Exists(sf)) return UnitScale.FromSettings(SettingsFile.Load(sf));
         }
         catch (System.Exception ex) when (ex is FormatException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException) { }

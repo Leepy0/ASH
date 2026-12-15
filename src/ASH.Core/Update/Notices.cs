@@ -29,6 +29,8 @@ public sealed class VersionNote
 public sealed class NotesFile
 {
     public const string FileName = "ASH.Notes.json";
+    /// <summary>ASH→LSH move: names to look for in a release, new first.</summary>
+    public static readonly string[] FileNames = { "LSH.Notes.json", FileName };
     [DataMember(Name = "notes", Order = 0)] public List<VersionNote> Notes { get; set; } = new();
 
     // the serializer skips initializers: a missing list comes back null

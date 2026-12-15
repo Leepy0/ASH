@@ -7,13 +7,20 @@ using System.Text.RegularExpressions;
 
 namespace ASH.Core.Update;
 
-/// <summary>ASH.json: release description signed as a whole (the signature covers the file bytes, never a re-serialization).</summary>
+/// <summary>LSH.json / ASH.json: release description signed as a whole (the signature covers the file bytes, never a re-serialization).
+/// ASH→LSH move: releases carry both names; readers try <see cref="FileNames"/> in order and accept both products.</summary>
 [DataContract]
 public sealed class ReleaseManifest
 {
     public const int CurrentFormatVersion = 1;
     public const string FileName = "ASH.json";
     public const string SignatureFileName = "ASH.json.sig";
+    public const string LshFileName = "LSH.json";
+    /// <summary>Names to look for, new first. The signature is always &lt;name&gt;.sig.</summary>
+    public static readonly string[] FileNames = { LshFileName, FileName };
+    /// <summary>Product names a manifest may carry (old and new).</summary>
+    public static readonly string[] Products = { "ASH", "LSH" };
+    public static bool IsKnownProduct(string? p) => System.Array.IndexOf(Products, p) >= 0;
 
     [DataMember(Name = "product", Order = 0)] public string Product { get; set; } = "ASH";
     [DataMember(Name = "version", Order = 1)] public string Version { get; set; } = "";
@@ -29,7 +36,7 @@ public sealed class ReleaseManifest
     [DataMember(Name = "notes", Order = 9)] public string Notes { get; set; } = "";
 
     private static readonly DataContractJsonSerializer Serializer = new(typeof(ReleaseManifest));
-    private static readonly Regex FileNamePattern = new(@"^ASH-Setup-[0-9A-Za-z.+-]+\.exe\z", RegexOptions.CultureInvariant);
+    private static readonly Regex FileNamePattern = new(@"^(ASH|LSH)-Setup-[0-9A-Za-z.+-]+\.exe\z", RegexOptions.CultureInvariant);
     private static readonly Regex Sha256Pattern = new(@"^[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
 
     /// <summary>Plain installer name only (no path separators, drive, or other extension).</summary>
@@ -48,10 +55,10 @@ public sealed class ReleaseManifest
         }
         catch (Exception e) when (e is SerializationException || e is ArgumentException || e is FormatException || e is InvalidCastException)
         {
-            throw new InvalidDataException("배포 정보(ASH.json)를 읽을 수 없습니다: " + e.Message, e);
+            throw new InvalidDataException("배포 정보를 읽을 수 없습니다: " + e.Message, e);
         }
         if (m == null || string.IsNullOrEmpty(m.Version) || string.IsNullOrEmpty(m.File) || string.IsNullOrEmpty(m.Sha256))
-            throw new InvalidDataException("배포 정보(ASH.json)에 version/file/sha256이 없습니다.");
+            throw new InvalidDataException("배포 정보에 version/file/sha256이 없습니다.");
         if (!IsValidFileName(m.File)) throw new InvalidDataException("배포 정보의 file 이름이 올바르지 않습니다: " + m.File);
         if (!Sha256Pattern.IsMatch(m.Sha256)) throw new InvalidDataException("배포 정보의 sha256은 소문자 hex 64자여야 합니다.");
         if (m.Size < 0) throw new InvalidDataException("배포 정보의 size가 음수입니다.");

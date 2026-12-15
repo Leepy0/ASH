@@ -108,7 +108,7 @@ public sealed class CheckCommands
             if (System.Convert.ToInt32(Application.GetSystemVariable("DWGTITLED")) != 0)
             {
                 var dir = (string)Application.GetSystemVariable("DWGPREFIX");
-                var sf = Path.Combine(dir, ExportCommands.SettingsFileName);
+                var sf = ASH.Core.Settings.ProjectFiles.Pick(dir, ExportCommands.SettingsFileName);
                 try { if (File.Exists(sf)) s = SettingsFile.Load(sf); }
                 catch (System.Exception ex) when (ex is FormatException || ex is IOException || ex is UnauthorizedAccessException) { }
                 var xlsx = Path.Combine(dir, ModelCommands.ExcelFileName);

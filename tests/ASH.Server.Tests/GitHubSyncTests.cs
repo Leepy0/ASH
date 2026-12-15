@@ -63,7 +63,7 @@ public class GitHubSyncTests
         await s.CheckOnceAsync(default);
 
         Assert.Equal("최신(0.2.0)", s.LastResult);
-        Assert.Equal(new[] { $"{Base}/releases/latest/download/ASH.json" }, f.Requests);
+        Assert.Equal(new[] { $"{Base}/releases/latest/download/LSH.json", $"{Base}/releases/latest/download/ASH.json" }, f.Requests); // LSH first, an older release has ASH only
     }
 
     [Fact]

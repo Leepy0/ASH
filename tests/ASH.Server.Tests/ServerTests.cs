@@ -98,6 +98,28 @@ public class ServerTests
         Assert.Empty(Directory.GetDirectories(Path.Combine(e.Dir, "incoming")));
     }
 
+    // ASH→LSH move: /api/lsh/* answers the same bytes as /api/ash/*, and the X-LSH-Admin-Token header is accepted
+    [Fact]
+    public async Task Lsh_paths_and_header_are_aliases()
+    {
+        using var e = new Env();
+        var r = e.MakeRelease("0.2.0");
+        await e.Published(r);
+        Assert.Equal(r.Json, await e.Get("/api/lsh/version"));
+        Assert.Equal(r.Sig, await e.Get("/api/lsh/version.sig"));
+        Assert.Equal(HttpStatusCode.NotFound, (await e.Http.GetAsync("/api/lsh/runner")).StatusCode);
+
+        var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(r.Json), "manifest", "LSH.json");
+        form.Add(new ByteArrayContent(r.Setup), "setup", r.File);
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/admin/releases") { Content = form };
+        req.Headers.Add(ReleaseStore.LshHeaderName, "wrong");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await e.Http.SendAsync(req)).StatusCode);
+        var page = new HttpRequestMessage(HttpMethod.Get, "/admin/jobs");
+        page.Headers.Add(ReleaseStore.LshHeaderName, Env.Token);
+        Assert.Equal(HttpStatusCode.OK, (await e.Http.SendAsync(page)).StatusCode);
+    }
+
     [Fact]
     public async Task Empty_server_answers_404()
     {

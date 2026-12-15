@@ -23,6 +23,9 @@ public static class RunnerUpdater
 {
     public const string GuardEnv = "ASH_RUNNER_UPDATED"; // set for the relaunched process so it cannot update again (no loops)
     public const string ServerEnv = "ASH_SERVER";
+    /// <summary>ASH→LSH move: LSH_SERVER wins over ASH_SERVER when both are set.</summary>
+    public const string LshServerEnv = "LSH_SERVER";
+    static bool DebugOn => Environment.GetEnvironmentVariable("LSH_RUNNER_DEBUG") != null || Environment.GetEnvironmentVariable("ASH_RUNNER_DEBUG") != null;
     public const string ExeName = "ash-run.exe";
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan SmokeTimeout = TimeSpan.FromSeconds(30);
@@ -40,18 +43,22 @@ public static class RunnerUpdater
         using var http = new HttpClient(o.Handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = Timeout.InfiniteTimeSpan };
         var baseUrl = o.Server.AbsoluteUri.TrimEnd('/');
 
-        var json = await GetBytes(http, baseUrl + "/api/ash/runner", o.Timeout, ct);
+        // ASH→LSH move: the new path first, an older server only has /api/ash
+        byte[]? json = null;
+        string api = "";
+        foreach (var a in new[] { "/api/lsh/runner", "/api/ash/runner" })
+            if ((json = await GetBytes(http, baseUrl + a, o.Timeout, ct)) != null) { api = a; break; }
         if (json == null) return null; // the server has no runner published
         if (o.Key != null)
         {
-            var sig = await GetBytes(http, baseUrl + "/api/ash/runner.sig", o.Timeout, ct);
+            var sig = await GetBytes(http, baseUrl + api + ".sig", o.Timeout, ct);
             if (sig == null || !o.Key.Verify(json, sig)) throw new InvalidDataException("서명 확인 실패");
         }
         else if (o.GitHub == null) throw new InvalidDataException("검증 수단 없음(서명 키·github.com 대조 모두 없음)");
         var m = PackageManifest.ParseRunner(json);
         if (!m.IsNewerThan(o.CurrentVersion)) return null;
         // 새 버전일 때만 github.com 대조(최신이면 접속하지 않음)
-        if (o.Key == null) await o.GitHub!.VerifyAsync(json, m.Version, PackageManifest.RunnerManifestName, ct);
+        if (o.Key == null) await o.GitHub!.VerifyAsync(json, m.Version, PackageManifest.RunnerManifestNames, ct);
 
         var dir = Path.GetDirectoryName(o.ExePath)!;
         var work = Path.Combine(dir, "update");
@@ -84,6 +91,8 @@ public static class RunnerUpdater
         }
         finally { TryDelete(part); }
     }
+
+    private static string? NonEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
 
     private static async Task<byte[]?> GetBytes(HttpClient http, string url, TimeSpan timeout, CancellationToken ct)
     {
@@ -161,7 +170,7 @@ public static class RunnerUpdater
 
     // some exceptions carry no message; the type name is then the only clue
     private static string Describe(Exception e) =>
-        Environment.GetEnvironmentVariable("ASH_RUNNER_DEBUG") != null ? e.ToString() : string.IsNullOrWhiteSpace(e.Message) ? e.GetType().Name : e.Message;
+        DebugOn ? e.ToString() : string.IsNullOrWhiteSpace(e.Message) ? e.GetType().Name : e.Message;
 
     private sealed record Ctx(Uri Server, ManifestSignature? Key, string ExePath);
 
@@ -177,7 +186,7 @@ public static class RunnerUpdater
         var (key, keyErr) = UpdateFlow.LoadKey(Assembly.GetExecutingAssembly().GetManifestResourceStream("update-key.pub"));
         if (keyErr != null) { o.WriteLine(keyErr); return null; } // 읽을 수 없는 키는 대조로 바꾸지 않는다
         // key == null: 서명 키 없는 빌드(기본)는 github.com 릴리스와 대조
-        var url = serverArg ?? Environment.GetEnvironmentVariable(ServerEnv);
+        var url = serverArg ?? NonEmpty(Environment.GetEnvironmentVariable(LshServerEnv)) ?? Environment.GetEnvironmentVariable(ServerEnv);
         if (string.IsNullOrWhiteSpace(url)) { try { url = UserSettings.Load().ServerUrl; } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         if (string.IsNullOrWhiteSpace(url))
         {
@@ -286,7 +295,7 @@ public static class RunnerUpdater
 
     private static void Debug(TextWriter o, string text)
     {
-        if (Environment.GetEnvironmentVariable("ASH_RUNNER_DEBUG") != null) o.WriteLine("update[debug]: " + text);
+        if (DebugOn) o.WriteLine("update[debug]: " + text);
     }
 
     /// <summary>

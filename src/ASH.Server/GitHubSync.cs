@@ -167,15 +167,15 @@ public sealed class GitHubSync : BackgroundService
         if (_updater != null) await _updater.CheckAsync(_http, BaseUrl!, ct, Progress);
     }
 
-    // ASH.Notes.json of the latest release (every version's notes): into the store as drafts, an admin approves them. 404 = an older release without notes.
+    // LSH.Notes.json (or ASH.Notes.json) of the latest release (every version's notes): into the store as drafts, an admin approves them. 404 = an older release without notes.
     private async Task CheckNotesAsync(CancellationToken ct)
     {
         if (_notices == null || BaseUrl == null) return;
         Progress.Start(CheckProgress.Notes);
         try
         {
-            var json = await GetSmall(_http, $"{BaseUrl}/releases/latest/download/{NotesFile.FileName}", MaxManifestBytes, ct);
-            NotesResult = json == null ? $"최신 릴리스에 {NotesFile.FileName} 없음" : $"받음: 새로 오거나 바뀐 버전 {_notices.Pull(NotesFile.Parse(json))}개";
+            var (json, name) = await GetLatest(_http, BaseUrl, NotesFile.FileNames, MaxManifestBytes, ct);
+            NotesResult = json == null ? $"최신 릴리스에 {name} 없음" : $"받음: 새로 오거나 바뀐 버전 {_notices.Pull(NotesFile.Parse(json))}개";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception e) { NotesResult = "실패: " + (e is OperationCanceledException ? "응답 시간 초과" : e.Message); }
@@ -200,14 +200,14 @@ public sealed class GitHubSync : BackgroundService
     private async Task<string> PullRunner(RunnerStore store, CancellationToken ct)
     {
         Progress.Start(CheckProgress.RunnerCheck);
-        var json = await GetSmall(_http, $"{BaseUrl}/releases/latest/download/{PackageManifest.RunnerManifestName}", MaxManifestBytes, ct);
-        if (json == null) return $"최신 릴리스에 {PackageManifest.RunnerManifestName} 없음";
+        var (json, name) = await GetLatest(_http, BaseUrl!, PackageManifest.RunnerManifestNames, MaxManifestBytes, ct);
+        if (json == null) return $"최신 릴리스에 {name} 없음";
         var m = PackageManifest.ParseRunner(json);
         var cur = store.Current;
         if (cur != null && !m.IsNewerThan(cur.Version)) return $"최신({cur.Version})";
         Progress.Finish(CheckProgress.RunnerCheck, $"새 버전 {m.Version}");
         var tag = $"{BaseUrl}/releases/download/v{Uri.EscapeDataString(m.Version)}";
-        var sig = await GetSmall(_http, $"{tag}/{PackageManifest.RunnerSignatureName}", MaxSignatureBytes, ct);
+        var sig = await GetSmall(_http, $"{tag}/{name}.sig", MaxSignatureBytes, ct);
         Progress.Start(CheckProgress.RunnerGet, m.Size);
         using var resp = await _http.GetAsync($"{tag}/{Uri.EscapeDataString(m.File)}", HttpCompletionOption.ResponseHeadersRead, ct);
         if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"Runner zip을 받을 수 없습니다({(int)resp.StatusCode}).");
@@ -219,8 +219,8 @@ public sealed class GitHubSync : BackgroundService
     private async Task<string> Check(CancellationToken ct)
     {
         Progress.Start(CheckProgress.PluginCheck);
-        var json = await GetSmall(_http, $"{BaseUrl}/releases/latest/download/{ReleaseManifest.FileName}", MaxManifestBytes, ct);
-        if (json == null) return $"GitHub에 {ReleaseManifest.FileName}이(가) 있는 릴리스가 없습니다.";
+        var (json, name) = await GetLatest(_http, BaseUrl!, ReleaseManifest.FileNames, MaxManifestBytes, ct);
+        if (json == null) return $"GitHub에 {name}이(가) 있는 릴리스가 없습니다.";
         var m = ReleaseManifest.Parse(json);
         if (!SemVersion.TryParse(m.Version, out var latest)) throw new InvalidDataException("GitHub 배포 정보의 version이 올바르지 않습니다: " + m.Version);
         var cur = _store.GetCurrent()?.Manifest;
@@ -230,7 +230,7 @@ public sealed class GitHubSync : BackgroundService
         Progress.Finish(CheckProgress.PluginCheck, $"새 버전 {m.Version}");
         // signature and setup from the tag, not "latest": a release published between two requests cannot mix files
         var tag = $"{BaseUrl}/releases/download/v{Uri.EscapeDataString(m.Version)}";
-        var sig = await GetSmall(_http, $"{tag}/{ReleaseManifest.SignatureFileName}", MaxSignatureBytes, ct);
+        var sig = await GetSmall(_http, $"{tag}/{name}.sig", MaxSignatureBytes, ct);
         var url = $"{tag}/{Uri.EscapeDataString(m.File)}";
         Progress.Start(CheckProgress.PluginGet, m.Size);
         using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -238,6 +238,14 @@ public sealed class GitHubSync : BackgroundService
         await using var setup = new CountingStream(await resp.Content.ReadAsStreamAsync(ct), n => Progress.Bytes(CheckProgress.PluginGet, n));
         var pub = await _store.PublishAsync(json, sig, m.File, setup, force: false, ct);
         return $"가져옴: {pub.Version} ({pub.File})";
+    }
+
+    /// <summary>ASH→LSH move: the first of <paramref name="names"/> (new first) in the latest release, with the name it was found under; (null, all names) when none is there.</summary>
+    internal static async Task<(byte[]? Json, string Name)> GetLatest(HttpClient http, string baseUrl, IReadOnlyList<string> names, int max, CancellationToken ct)
+    {
+        foreach (var n in names)
+            if (await GetSmall(http, $"{baseUrl}/releases/latest/download/{n}", max, ct) is { } b) return (b, n);
+        return (null, string.Join(" / ", names));
     }
 
     /// <summary>Body of a small file, or null on 404.</summary>

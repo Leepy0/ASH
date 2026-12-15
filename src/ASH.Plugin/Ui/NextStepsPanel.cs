@@ -75,7 +75,7 @@ internal static class NextStepsPanel
     {
         if (!Path.IsPathRooted(dwgPath)) return new NextStepFacts(false, false, false, false, errors, HasTemplate: hasTemplate, CheckWarnings: warnings); // "Drawing1.dwg": not saved yet
         var dir = Path.GetDirectoryName(dwgPath) ?? "";
-        var sf = Path.Combine(dir, ExportCommands.SettingsFileName);
+        var sf = ASH.Core.Settings.ProjectFiles.Pick(dir, ExportCommands.SettingsFileName);
         var xlsx = Path.Combine(dir, ModelCommands.ExcelFileName);
         bool hasSettings = File.Exists(sf), hasInput = File.Exists(xlsx), built = false, sent = false, changed = false;
         IReadOnlyCollection<string>? extra = null;
@@ -88,7 +88,7 @@ internal static class NextStepsPanel
             if (hasSettings && !hasInput) extra = SettingsFile.ParseGroups(s.Groups).Select(g => g.Group).ToList();
             sent = SendChoice.JobSent(dir); // a job only picked (작업 고르기) on a drawing never sent is not a send
             // a job file from before the send time was written: its own write time
-            DateTime? sentAt = sent ? SendChoice.LoadJobSentAt(dir)?.ToUniversalTime() ?? File.GetLastWriteTimeUtc(Path.Combine(dir, SendChoice.JobFileName)) : null;
+            DateTime? sentAt = sent ? SendChoice.LoadJobSentAt(dir)?.ToUniversalTime() ?? File.GetLastWriteTimeUtc(ASH.Core.Settings.ProjectFiles.Pick(dir, SendChoice.JobFileName)) : null;
             DateTime? builtAt = built ? arc.EnumerateFiles().Select(f => (DateTime?)f.LastWriteTimeUtc).DefaultIfEmpty(arc.LastWriteTimeUtc).Max() : null;
             changed = NextSteps.ChangedSince(sentAt, builtAt, File.Exists(dwgPath) ? File.GetLastWriteTimeUtc(dwgPath) : null, hasInput ? File.GetLastWriteTimeUtc(xlsx) : null);
         }

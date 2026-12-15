@@ -55,12 +55,11 @@ public static class DrawingReader
                     layout.Stations.Add(new LayoutStation { Name = Get(Attributes(br, tr), "NAME"), Position = Xy(br.Position) });
                 else if (Eq(layer, Conventions.LayerBlock) && Eq(name, Conventions.BlockBlockName))
                     blockTags.Add((Xy(br.Position), Attributes(br, tr), br.Handle.ToString()));
-                else if (name.StartsWith(Conventions.Asset3dBlockPrefix, StringComparison.OrdinalIgnoreCase)
-                    && Array.IndexOf(AssetKinds.Blocks, name.Substring(Conventions.Asset3dBlockPrefix.Length).ToUpperInvariant()) >= 0)
+                else if (Conventions.Asset3dKindOf(name) is { } kind)
                     // any layer; the block is drawn in metres and AGV3D scales it by PerMeter, so scale / PerMeter = multiple of the base size
                     layout.Assets.Add(new LayoutAsset
                     {
-                        Kind = name.Substring(Conventions.Asset3dBlockPrefix.Length).ToUpperInvariant(), X = br.Position.X, Y = br.Position.Y,
+                        Kind = kind, X = br.Position.X, Y = br.Position.Y,
                         RotDeg = br.Rotation * 180 / Math.PI, Sx = Math.Abs(br.ScaleFactors.X) / DrawingUnits.PerMeter, Sy = Math.Abs(br.ScaleFactors.Y) / DrawingUnits.PerMeter,
                     });
             }
@@ -265,7 +264,7 @@ public static class DrawingReader
     {
         new TypedValue((int)DxfCode.Operator, "<AND"), new TypedValue((int)DxfCode.LayoutName, "Model"),
         new TypedValue((int)DxfCode.Operator, "<OR"),
-        new TypedValue((int)DxfCode.LayerName, "AGV_*"), new TypedValue((int)DxfCode.BlockName, "AGV_*," + Conventions.Asset3dBlockPrefix + "*"),
+        new TypedValue((int)DxfCode.LayerName, "AGV_*"), new TypedValue((int)DxfCode.BlockName, "AGV_*," + string.Join(",", Conventions.Asset3dBlockPrefixes.Select(p => p + "*"))),
         new TypedValue((int)DxfCode.Operator, "OR>"), new TypedValue((int)DxfCode.Operator, "AND>"),
     };
     static readonly HashSet<Database> _checked = new HashSet<Database>(), _filterOff = new HashSet<Database>();
@@ -277,7 +276,7 @@ public static class DrawingReader
         if (!(e is BlockReference br)) return false;
         // the filter matches the reference's own block name; a dynamic block's reference names its anonymous copy, so compare that one
         var name = ((BlockTableRecord)tr.GetObject(br.BlockTableRecord, OpenMode.ForRead)).Name;
-        return name.StartsWith("AGV_", StringComparison.OrdinalIgnoreCase) || name.StartsWith(Conventions.Asset3dBlockPrefix, StringComparison.OrdinalIgnoreCase);
+        return name.StartsWith("AGV_", StringComparison.OrdinalIgnoreCase) || Conventions.IsAsset3dBlockName(name);
     }
 
     // null = no filter here (another drawing than the active one, or the selection failed or matched nothing): the caller walks model space instead

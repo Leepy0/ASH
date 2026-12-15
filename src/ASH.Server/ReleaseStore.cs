@@ -20,6 +20,10 @@ public sealed record CurrentRelease(byte[] Json, ReleaseManifest Manifest);
 public sealed class ReleaseStore
 {
     public const string HeaderName = "X-ASH-Admin-Token";
+    /// <summary>ASH→LSH move: the new header name; both are accepted, the new one wins when a request has both.</summary>
+    public const string LshHeaderName = "X-LSH-Admin-Token";
+    public static string? AdminHeader(HttpRequest r) =>
+        r.Headers[LshHeaderName].FirstOrDefault() is { Length: > 0 } t ? t : r.Headers[HeaderName].FirstOrDefault();
     public const int MinPasswordLength = 4, MaxPasswordLength = 20;
     /// <summary>Admin:Password when the file leaves it empty. Change it on any server others can reach.</summary>
     public const string DefaultPassword = "ash!23";

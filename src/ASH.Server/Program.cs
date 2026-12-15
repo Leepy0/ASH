@@ -71,31 +71,35 @@ app.MapGet("/healthz", () => Results.Text("ok"));
 // the self-update batch waits for this to answer the new version before it keeps the new exe
 app.MapGet("/healthz/version", (ServerUpdater u) => Results.Text(u.Current));
 
-// no-store: a proxy or browser cache must never keep serving an old manifest after a new release
-app.MapGet("/api/ash/version", (HttpContext ctx, ReleaseStore s) =>
+// no-store: a proxy or browser cache must never keep serving an old manifest after a new release.
+// ASH→LSH move: /api/lsh/* is the new name, /api/ash/* stays for PCs and runners that still ask the old path (same bytes).
+foreach (var api in new[] { "/api/lsh", "/api/ash" })
 {
-    ctx.Response.Headers.CacheControl = "no-store";
-    return s.ReadManifestBytes() is { } b ? Results.Bytes(b, "application/json") : Msg(404, "게시된 버전이 없습니다.");
-});
+    app.MapGet(api + "/version", (HttpContext ctx, ReleaseStore s) =>
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        return s.ReadManifestBytes() is { } b ? Results.Bytes(b, "application/json") : Msg(404, "게시된 버전이 없습니다.");
+    });
 
-app.MapGet("/api/ash/version.sig", (HttpContext ctx, ReleaseStore s) =>
-{
-    ctx.Response.Headers.CacheControl = "no-store";
-    return s.ReadSignatureBytes() is { } b ? Results.Bytes(b, "application/octet-stream") : Msg(404, "서명이 없습니다.");
-});
+    app.MapGet(api + "/version.sig", (HttpContext ctx, ReleaseStore s) =>
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        return s.ReadSignatureBytes() is { } b ? Results.Bytes(b, "application/octet-stream") : Msg(404, "서명이 없습니다.");
+    });
 
-// the runner (ash-run) updates itself from these: manifest + signature, then the zip through /download
-app.MapGet("/api/ash/runner", (HttpContext ctx, RunnerStore r) =>
-{
-    ctx.Response.Headers.CacheControl = "no-store";
-    return r.ReadManifestBytes() is { } b ? Results.Bytes(b, "application/json") : Msg(404, "게시된 Runner가 없습니다.");
-});
+    // the runner (ash-run) updates itself from these: manifest + signature, then the zip through /download
+    app.MapGet(api + "/runner", (HttpContext ctx, RunnerStore r) =>
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        return r.ReadManifestBytes() is { } b ? Results.Bytes(b, "application/json") : Msg(404, "게시된 Runner가 없습니다.");
+    });
 
-app.MapGet("/api/ash/runner.sig", (HttpContext ctx, RunnerStore r) =>
-{
-    ctx.Response.Headers.CacheControl = "no-store";
-    return r.ReadSignatureBytes() is { } b ? Results.Bytes(b, "application/octet-stream") : Msg(404, "서명이 없습니다.");
-});
+    app.MapGet(api + "/runner.sig", (HttpContext ctx, RunnerStore r) =>
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        return r.ReadSignatureBytes() is { } b ? Results.Bytes(b, "application/octet-stream") : Msg(404, "서명이 없습니다.");
+    });
+}
 
 app.MapGet("/download/{file}", (string file, ReleaseStore s, RunnerStore r) =>
 {
@@ -108,7 +112,7 @@ app.MapGet("/download/{file}", (string file, ReleaseStore s, RunnerStore r) =>
 app.MapPost("/api/admin/releases", async (HttpContext ctx, ReleaseStore s, CancellationToken ct) =>
 {
     if (!s.UploadsEnabled) return Msg(403, $"업로드가 꺼져 있습니다(Admin:Password가 {ReleaseStore.MinPasswordLength}~{ReleaseStore.MaxPasswordLength}자 규칙에 맞지 않음).");
-    if (!s.TokenMatches(ctx.Request.Headers[ReleaseStore.HeaderName])) return Msg(401, "관리자 암호가 없거나 틀립니다.");
+    if (!s.TokenMatches(ReleaseStore.AdminHeader(ctx.Request))) return Msg(401, "관리자 암호가 없거나 틀립니다.");
     if (!ctx.Request.HasFormContentType) return Msg(400, "multipart/form-data가 필요합니다.");
     // the 512 MB limit applies to this endpoint only (Kestrel default stays 30 MB elsewhere)
     if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } lim) lim.MaxRequestBodySize = UploadLimit;

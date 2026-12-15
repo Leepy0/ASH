@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -16,11 +17,14 @@ public sealed class FetchedManifest
     public byte[]? Sig { get; }
     /// <summary>Always <c>ReleaseManifest.Parse(Json)</c>; it cannot disagree with <see cref="Json"/>.</summary>
     public ReleaseManifest Manifest { get; }
+    /// <summary>Release asset name these bytes stand for (LSH.json or ASH.json): the github.com copy compared against.</summary>
+    public string Name { get; }
 
-    internal FetchedManifest(byte[] json, byte[]? sig)
+    internal FetchedManifest(byte[] json, byte[]? sig, string name = ReleaseManifest.FileName)
     {
         Json = json;
         Sig = sig;
+        Name = name;
         Manifest = ReleaseManifest.Parse(json);
     }
 }
@@ -59,7 +63,11 @@ public sealed class UpdateClient : IDisposable
     public static UpdateClient GitHub(TimeSpan timeout, HttpMessageHandler? handler = null, string repo = GitHubManifestCheck.DefaultRepo) =>
         new(repo, true, timeout, handler ?? GitHubManifestCheck.DefaultHandler());
 
-    private string ManifestUrl => _github ? $"{_base}/releases/latest/download/{ReleaseManifest.FileName}" : _base + "/api/ash/version";
+    /// <summary>Where to look, new name first; 404 moves on to the next (an older server or release has only the ASH one).
+    /// Server paths map to asset names: /api/lsh/version = LSH.json, /api/ash/version = ASH.json.</summary>
+    private (string Url, string Name)[] ManifestUrls => _github
+        ? ReleaseManifest.FileNames.Select(n => ($"{_base}/releases/latest/download/{n}", n)).ToArray()
+        : new[] { (_base + "/api/lsh/version", ReleaseManifest.LshFileName), (_base + "/api/ash/version", ReleaseManifest.FileName) };
     private string TagUrl(string version) => $"{_base}/releases/download/v{Uri.EscapeDataString(version)}/";
 
     // UseProxy=false: the server is on the LAN, and net48 would otherwise stall in WPAD/proxy auto-detection (ruling from the controller).
@@ -70,15 +78,20 @@ public sealed class UpdateClient : IDisposable
     public async Task<FetchedManifest> GetManifestAsync(CancellationToken ct = default)
     {
         using var cts = Limited(ct);
-        byte[] json;
-        using (var r = await _http.GetAsync(ManifestUrl, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false))
+        byte[]? json = null;
+        string url = "", name = "";
+        foreach (var (u, n) in ManifestUrls)
         {
+            using var r = await _http.GetAsync(u, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false);
+            url = u; name = n;
+            if (r.StatusCode == HttpStatusCode.NotFound && u != ManifestUrls[ManifestUrls.Length - 1].Url) continue;
             r.EnsureSuccessStatusCode();
             json = await r.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            break;
         }
         byte[]? sig = null;
         // github: the .sig sits next to the setup file of that version (latest/ could move on between the two requests; a mismatch then fails the signature)
-        var sigUrl = _github ? TagUrl(ReleaseManifest.Parse(json).Version) + ReleaseManifest.SignatureFileName : _base + "/api/ash/version.sig";
+        var sigUrl = _github ? TagUrl(ReleaseManifest.Parse(json!).Version) + name + ".sig" : url + ".sig";
         using (var r = await _http.GetAsync(sigUrl, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false))
         {
             if (r.StatusCode != HttpStatusCode.NotFound)
@@ -87,7 +100,7 @@ public sealed class UpdateClient : IDisposable
                 sig = await r.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             }
         }
-        return new FetchedManifest(json, sig);
+        return new FetchedManifest(json!, sig, name);
     }
 
     /// <summary>
@@ -104,7 +117,7 @@ public sealed class UpdateClient : IDisposable
     {
         if (key != null && (f.Sig == null || !key.Verify(f.Json, f.Sig))) throw new InvalidDataException("서명 확인 실패");
         var m = ReleaseManifest.Parse(f.Json); // validates file name and sha256 format
-        if (key == null && github != null) await github.VerifyAsync(f.Json, m.Version, ReleaseManifest.FileName, ct).ConfigureAwait(false);
+        if (key == null && github != null) await github.VerifyAsync(f.Json, m.Version, new[] { f.Name }.Concat(ReleaseManifest.FileNames.Where(n => n != f.Name)).ToList(), ct).ConfigureAwait(false);
         Directory.CreateDirectory(destDir);
         string final = Path.Combine(destDir, m.File), part = final + ".part";
         try

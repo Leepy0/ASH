@@ -61,6 +61,24 @@ public sealed class GitHubManifestCheckTests : IDisposable
         Assert.Contains("없습니다", e.Message);
     }
 
+    // ASH→LSH move: the same bytes under either name on the tag pass; LSH.json missing on an older tag falls back to ASH.json
+    [Fact]
+    public async Task Any_of_the_names_may_match()
+    {
+        var f = new Fake { Fn = r => r.RequestUri!.AbsoluteUri.EndsWith("/ASH.json") ? Ok(Json) : new HttpResponseMessage(HttpStatusCode.NotFound) };
+        await Check(f).VerifyAsync(Json, "0.15.0", ReleaseManifest.FileNames);
+        Assert.Equal(2, f.Calls);
+    }
+
+    [Fact]
+    public async Task A_different_copy_under_one_name_still_fails_when_none_match()
+    {
+        var f = new Fake { Fn = r => r.RequestUri!.AbsoluteUri.EndsWith("/LSH.json") ? Ok(Encoding.UTF8.GetBytes("{}")) : new HttpResponseMessage(HttpStatusCode.NotFound) };
+        var e = await Assert.ThrowsAsync<GitHubCheckException>(() => Check(f).VerifyAsync(Json, "0.15.0", ReleaseManifest.FileNames));
+        Assert.Contains("LSH.json", e.Message);
+        Assert.Contains("다릅니다", e.Message);
+    }
+
     [Fact]
     public async Task Unreachable_github_is_rejected_with_a_clear_reason()
     {
