@@ -78,9 +78,12 @@ public sealed class CheckCommands
     }
 
     /// <summary>The check without a word: findings that block a model (ModelCommands.Blocking) and the others. Uses DrawingUnits.PerMeter like Report.</summary>
-    internal static (int Errors, int Warnings) Count(CoreLayout layout)
+    internal static (int Errors, int Warnings) Count(CoreLayout layout) => Count(layout, DrawingUnits.PerMeter);
+
+    /// <summary>The same with the units given: safe off the main thread (DrawingUnits.PerMeter belongs to whatever runs there).</summary>
+    internal static (int Errors, int Warnings) Count(CoreLayout layout, double perMeter)
     {
-        var findings = LayoutChecker.Check(layout, new CheckOptions(CpMaxOffset: new CheckOptions().CpMaxOffset * DrawingUnits.PerMeter));
+        var findings = LayoutChecker.Check(layout, new CheckOptions(CpMaxOffset: new CheckOptions().CpMaxOffset * perMeter));
         int errors = findings.Count(f => ModelCommands.Blocking.Contains(f.Code));
         return (errors, findings.Count - errors);
     }

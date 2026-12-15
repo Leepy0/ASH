@@ -69,6 +69,7 @@ public sealed class AgvPalette
             var running = Application.GetSystemVariable("CMDNAMES") as string;
             if (!string.IsNullOrEmpty(running)) { PluginLog.Write("send " + cmd + ": blocked by running command " + running); doc.Editor.WriteMessage("\n실행 중인 명령을 먼저 끝내세요."); PaletteStatus.Busy?.Invoke(); return false; }
             doc.SendStringToExecute(cmd + " ", true, false, true);
+            PaletteStatus.Started(cmd); // the click shows at once; ZWCAD starts the command when it gets to the queued string
             PluginLog.Write("sent " + cmd);
             return true;
         }

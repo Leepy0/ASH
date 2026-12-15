@@ -41,7 +41,36 @@ public static class PaletteStatus
         Groups?.Invoke(groups);
     }
 
-    public static void Set(string text) => Line?.Invoke(_hidden + Words(text));
+    public static void Set(string text)
+    {
+        _running = null;
+        Line?.Invoke(_hidden + Words(text));
+    }
+
+    // done in a blink and say nothing themselves: the line keeps what it showed (e.g. the finder's count while 이동 jumps between rows)
+    private static readonly HashSet<string> Quiet = new HashSet<string> { "AGVGOTO", "AGVCAUSEGO", "AGVPALETTE", "AGVRIBBON" };
+
+    // the command whose "실행 중" the status line shows until the command sets its own result
+    private static string? _running;
+
+    /// <summary>A palette/ribbon click sent <paramref name="cmd"/>, or a typed ASH command starts: the status line says so at once (0.3 s rule), before the
+    /// command reads anything. Main thread.</summary>
+    internal static void Started(string cmd)
+    {
+        var c = cmd.Split(' ')[0].ToUpperInvariant();
+        if (_running == c || Quiet.Contains(c)) return;
+        _running = c;
+        Line?.Invoke(_hidden + NameOf(c) + " 실행 중…");
+    }
+
+    /// <summary>The command ended without a result of its own (a dialog, a cancelled prompt): the "실행 중" line must not stay. how = 완료, 취소, 실패.</summary>
+    internal static void Ended(string cmd, string how)
+    {
+        var c = cmd.ToUpperInvariant();
+        if (_running != c) return;
+        _running = null;
+        Line?.Invoke(_hidden + NameOf(c) + " " + how);
+    }
 
     /// <summary>Raised when the palette must forget the last drawing's lists and counts (another drawing became active, or none is open).</summary>
     internal static event Action? Cleared;

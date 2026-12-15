@@ -30,14 +30,32 @@ internal static class NextStepsPanel
     internal static void Update(string dwgPath, CoreLayout layout, bool hasTemplate, (int Errors, int Warnings)? counts = null)
     {
         if (!Wanted) return;
+        try { Apply(Compute(dwgPath, layout, hasTemplate, DrawingUnits.PerMeter, counts)); }
+        catch (System.Exception ex) { PluginLog.Write("남은 일", ex); }
+    }
+
+    /// <summary>What <see cref="Apply"/> shows: the check's counts and the folder's facts.</summary>
+    internal sealed record Computed(string DwgPath, CoreLayout Layout, NextStepFacts Facts, int Errors, int Warnings);
+
+    /// <summary>The slow half of <see cref="Update"/> (the layout check, the files beside the drawing, maybe on a network share): touches neither ZWCAD
+    /// nor the palette, so it runs off the main thread (PathCommands' idle refresh, SaveCheck).</summary>
+    internal static Computed Compute(string dwgPath, CoreLayout layout, bool hasTemplate, double perMeter, (int Errors, int Warnings)? counts = null)
+    {
+        var (e, w) = counts ?? CheckCommands.Count(layout, perMeter);
+        return new Computed(dwgPath, layout, Facts(dwgPath, layout, hasTemplate, e, w), e, w);
+    }
+
+    /// <summary>Main thread: shows what <see cref="Compute"/> made.</summary>
+    internal static void Apply(Computed c)
+    {
+        if (!Wanted) return;
         try
         {
-            var (e, w) = counts ?? CheckCommands.Count(layout);
-            _layout = layout;
-            _facts = Facts(dwgPath, layout, hasTemplate, e, w);
-            _file = Path.GetFileName(dwgPath);
+            _layout = c.Layout;
+            _facts = c.Facts;
+            _file = Path.GetFileName(c.DwgPath);
             Publish();
-            PaletteStatus.Check?.Invoke(e, w);
+            PaletteStatus.Check?.Invoke(c.Errors, c.Warnings);
         }
         catch (System.Exception ex) { PluginLog.Write("남은 일", ex); }
     }

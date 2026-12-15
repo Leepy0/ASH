@@ -909,31 +909,57 @@ public sealed class PathCommands
         RecountNextSteps();
     }
 
+    // the newest idle refresh: a slower older one's result (still being checked off the main thread) is dropped
+    static int _nextGen;
+
+    /// <summary>On the main thread only what needs the drawing (one filtered selection and the read of ASH objects, plus the CP group list); the layout
+    /// check, the files beside the drawing and the finder's index run on a worker, so a click right after a command is not kept waiting (0.3 s rule).
+    /// The "작업 중" window shows if even the read takes long.</summary>
     private static void NextStepsOnIdle(object sender, EventArgs e)
     {
         Application.Idle -= NextStepsOnIdle;
         _nextQueued = false;
         if (!Ui.NextStepsPanel.Wanted) return;
         var doc = Application.DocumentManager.MdiActiveDocument;
-        if (doc == null) { Ui.NextStepsPanel.Forget(); return; }
+        if (doc == null) { _nextGen++; Ui.NextStepsPanel.Forget(); return; }
         // reading and locking the drawing while another command waits for input would get in its way (as SaveCheck)
         if (!string.IsNullOrEmpty(Application.GetSystemVariable("CMDNAMES") as string)) { WaitForCommand(doc); return; }
         var before = DrawingUnits.PerMeter;
+        int gen = ++_nextGen;
         try
         {
-            DrawingUnits.PerMeter = UnitScale.FromSettings(ExportCommands.SavedSettings()); // the check's CP offset limit and the finder's lengths are in metres
-            using (PluginLog.Time("다음 할 일"))
+            double perMeter = UnitScale.FromSettings(ExportCommands.SavedSettings()); // the check's CP offset limit and the finder's lengths are in metres
+            DrawingUnits.PerMeter = perMeter;
+            CoreLayout layout;
+            bool hasTemplate;
+            using (Ui.BusyPopup.Work("목록 갱신"))
+            using (PluginLog.Time("다음 할 일 읽기"))
             using (doc.LockDocument())
-            using (DrawingReader.ShareScans(doc.Database))
+            using (DrawingReader.ShareScans(doc.Database, afterCommand: true)) // the command's own selection: no second walk of a 200 MB drawing
             using (var tr = doc.Database.TransactionManager.StartTransaction())
             {
-                var layout = DrawingReader.Read(doc.Database, tr);
-                Ui.NextStepsPanel.Update(doc.Name, layout, SaveCheck.HasAshLayers(doc.Database, tr));
-                if (Ui.PaletteStatus.WantsObjects) Ui.PaletteStatus.SetObjects(ObjectIndex.Build(layout, DrawingUnits.PerMeter));
+                layout = DrawingReader.Read(doc.Database, tr);
+                hasTemplate = SaveCheck.HasAshLayers(doc.Database, tr);
                 RefreshCpGroups(doc.Database, tr); // another drawing made active has other groups
                 tr.Commit();
             }
             _nextFilled = true;
+            var name = doc.Name;
+            bool objects = Ui.PaletteStatus.WantsObjects;
+            Ui.MainThread.Background(() =>
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var steps = Ui.NextStepsPanel.Compute(name, layout, hasTemplate, perMeter);
+                var items = objects ? ObjectIndex.Build(layout, perMeter) : null;
+                PluginLog.Write($"시간 다음 할 일 검사(백그라운드) {sw.ElapsedMilliseconds} ms");
+                return (steps, items);
+            }, r =>
+            {
+                // a newer refresh, another drawing, or none: this one is out of date
+                if (gen != _nextGen || Application.DocumentManager.MdiActiveDocument?.Name != name) return;
+                Ui.NextStepsPanel.Apply(r.steps);
+                if (r.items != null) Ui.PaletteStatus.SetObjects(r.items);
+            }, "다음 할 일 목록");
         }
         catch (System.Exception ex) { PluginLog.Write("다음 할 일 목록", ex); } // never fails anything: the list just stays as it was
         finally { DrawingUnits.PerMeter = before; }

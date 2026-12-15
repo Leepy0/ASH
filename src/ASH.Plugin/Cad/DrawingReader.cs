@@ -168,8 +168,9 @@ public static class DrawingReader
 
     /// <summary>The model-space objects ASH reads or writes: everything on an AGV_ layer plus ASH blocks on any layer (stations, 3D assets, arrows).
     /// Every caller filters to those, so ZWCAD's own filter (ssget "X": off, frozen and locked layers included) picks them without opening each
-    /// of the drawing's other objects, which took seconds per scan on a 300 MB drawing. The first scan of a drawing is checked against a full walk;
-    /// a mismatch falls back to the full walk for that drawing, as does no editor or a failed selection.</summary>
+    /// of the drawing's other objects, which took seconds per scan on a 300 MB drawing. The first scan of a drawing is checked against a full walk
+    /// (<see cref="FilterCheck"/>: in slices while ZWCAD is idle, no longer inside the first command or refresh, which it held up for seconds on a
+    /// 200 MB drawing); a mismatch falls back to the full walk for that drawing, as does no editor or a failed selection.</summary>
     internal static IEnumerable<ObjectId> ModelSpace(Database db, Transaction tr, OpenMode mode)
     {
         if (_shared is { } sh && sh.Db == db)
@@ -183,17 +184,7 @@ public static class DrawingReader
     static List<ObjectId> Scan(Database db, Transaction tr)
     {
         var ids = _filterOff.Contains(db) ? null : Selected(db, Ash);
-        if (ids != null && _checked.Add(db))
-        {
-            var full = AllModelSpace(db, tr).Where(i => IsAsh(tr.GetObject(i, OpenMode.ForRead) as Entity, tr)).ToList();
-            if (full.Count != ids.Count || full.Except(ids).Any())
-            {
-                PluginLog.Write($"ASH 개체 선택 필터 불일치(필터 {ids.Count}개, 전체 검사 {full.Count}개): 전체 검사로 전환");
-                _filterOff.Add(db);
-                ids = null;
-            }
-            else PluginLog.Write($"ASH 개체 선택 필터 사용: {ids.Count}개");
-        }
+        if (ids != null && _checked.Add(db)) FilterCheck.Start(db, ids);
         return ids ?? AllModelSpace(db, tr);
     }
 
@@ -202,13 +193,22 @@ public static class DrawingReader
     /// model space meanwhile join the shared list (<see cref="NoteAppended"/>; callers filter by layer and block anyway), erased ones drop out.
     /// No Database.ObjectAppended handler: in ZWCAD, touching the new object in that event left ASH's new paths and arrows undrawn (even after REGEN).
     /// A nested call for the same drawing does nothing.</summary>
-    internal static IDisposable ShareScans(Database db)
+    internal static IDisposable ShareScans(Database db, bool afterCommand = false)
     {
         if (_shared != null && _shared.Db == db) return NoScope.Instance;
         var sh = new Shared(db) { Prev = _shared };
+        // the palette's refresh right after an ASH command: nothing ran since, so that command's list (with what it appended) is still the drawing's
+        if (afterCommand && _last is { } l && l.Db == db) sh.Ids = l.Ids;
+        _last = null;
         _shared = sh;
         return sh;
     }
+
+    // the list the last outermost ShareScans ended with, for the refresh that follows on idle; any command start forgets it (BusyPopup hooks every drawing's)
+    static (Database Db, List<ObjectId> Ids)? _last;
+
+    /// <summary>A command (any, ZWCAD's own too) starts: it may change what is on the AGV_ layers, so the next scan selects afresh.</summary>
+    internal static void ForgetLast() => _last = null;
 
     /// <summary>An object appended to model space by ASH (DrawingWriter.Append) joins the shared list, so later scans in the same command see it.</summary>
     internal static void NoteAppended(Database db, ObjectId id)
@@ -230,6 +230,12 @@ public static class DrawingReader
 
     static Shared? _shared;
 
+    static bool InCommand()
+    {
+        try { return !string.IsNullOrEmpty(ZwSoft.ZwCAD.ApplicationServices.Application.GetSystemVariable("CMDNAMES") as string); }
+        catch (System.Exception) { return false; }
+    }
+
     sealed class NoScope : IDisposable
     {
         public static readonly NoScope Instance = new NoScope();
@@ -250,6 +256,8 @@ public static class DrawingReader
             if (_done) return;
             _done = true;
             if (_shared == this) _shared = Prev;
+            // only a command's list: one left by a refresh outside any command could miss an edit made since without a command (the properties panel)
+            if (Prev == null && Ids != null && InCommand()) _last = (Db, Ids);
         }
     }
 
@@ -268,6 +276,96 @@ public static class DrawingReader
         new TypedValue((int)DxfCode.Operator, "OR>"), new TypedValue((int)DxfCode.Operator, "AND>"),
     };
     static readonly HashSet<Database> _checked = new HashSet<Database>(), _filterOff = new HashSet<Database>();
+
+    /// <summary>The check of the selection filter against a walk of all model space, once per drawing (v0.38.2 did it inside the first scan). A timer on the
+    /// main thread opens the objects in slices of about 20 ms every 0.1 s while no command runs, so a click waits at most one slice. Objects added, erased or changed
+    /// meanwhile are not a mismatch: a disagreement is looked at again against a fresh selection at the end. Never throws.</summary>
+    static class FilterCheck
+    {
+        const int SliceMs = 20, EveryMs = 100; // a fifth of the main thread at most, so panning and clicks stay smooth meanwhile
+
+        sealed class Job
+        {
+            public Database Db = null!;
+            public HashSet<ObjectId> Filtered = null!;
+            public List<ObjectId>? All;
+            public int Pos, Ash;
+            public readonly List<ObjectId> Odd = new List<ObjectId>();
+            public readonly System.Diagnostics.Stopwatch Took = new System.Diagnostics.Stopwatch();
+        }
+
+        static readonly List<Job> Jobs = new List<Job>();
+        static System.Windows.Forms.Timer? _timer;
+
+        public static void Start(Database db, List<ObjectId> ids)
+        {
+            try
+            {
+                Jobs.Add(new Job { Db = db, Filtered = new HashSet<ObjectId>(ids) });
+                if (_timer == null)
+                {
+                    _timer = new System.Windows.Forms.Timer { Interval = EveryMs };
+                    _timer.Tick += (s, e) => Tick();
+                }
+                _timer.Start();
+            }
+            catch (System.Exception ex) { PluginLog.Write("ASH 개체 선택 필터 검사 시작", ex); }
+        }
+
+        static void Tick()
+        {
+            if (Jobs.Count == 0) { _timer?.Stop(); return; }
+            var job = Jobs[0];
+            try
+            {
+                if (!string.IsNullOrEmpty(ZwSoft.ZwCAD.ApplicationServices.Application.GetSystemVariable("CMDNAMES") as string)) return; // a command is working or waiting
+                ZwSoft.ZwCAD.ApplicationServices.Document? doc = null;
+                foreach (ZwSoft.ZwCAD.ApplicationServices.Document d in ZwSoft.ZwCAD.ApplicationServices.Application.DocumentManager)
+                    if (d.Database == job.Db) { doc = d; break; }
+                if (doc == null) { Jobs.RemoveAt(0); return; } // closed
+                job.Took.Start();
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                bool done;
+                using (doc.LockDocument())
+                using (var tr = job.Db.TransactionManager.StartTransaction())
+                {
+                    job.All ??= AllModelSpace(job.Db, tr);
+                    while (job.Pos < job.All.Count && sw.ElapsedMilliseconds < SliceMs)
+                    {
+                        var id = job.All[job.Pos++];
+                        if (id.IsErased) continue; // erased since the walk began
+                        bool ash = IsAsh(tr.GetObject(id, OpenMode.ForRead) as Entity, tr);
+                        if (ash) job.Ash++;
+                        if (ash != job.Filtered.Contains(id)) job.Odd.Add(id);
+                    }
+                    done = job.Pos >= job.All.Count;
+                    if (done && job.Odd.Count > 0)
+                    {
+                        // changed while the walk went on? the same question again, now, for those only
+                        if (ZwSoft.ZwCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument != doc) { tr.Commit(); job.Took.Stop(); return; } // the selection needs it active
+                        var fresh = new HashSet<ObjectId>(Selected(job.Db, Ash) ?? new List<ObjectId>());
+                        job.Odd.RemoveAll(id => id.IsErased || IsAsh(tr.GetObject(id, OpenMode.ForRead) as Entity, tr) == fresh.Contains(id));
+                    }
+                    tr.Commit();
+                }
+                job.Took.Stop();
+                if (!done) return;
+                Jobs.RemoveAt(0);
+                if (job.Odd.Count > 0)
+                {
+                    PluginLog.Write($"ASH 개체 선택 필터 불일치(필터 {job.Filtered.Count}개, 전체 검사 {job.Ash}개, 다른 것 {job.Odd.Count}개): 전체 검사로 전환");
+                    _filterOff.Add(job.Db);
+                }
+                else PluginLog.Write($"ASH 개체 선택 필터 사용: {job.Filtered.Count}개 (전체 {job.All!.Count}개 검사 {job.Took.ElapsedMilliseconds} ms, 쉬는 동안 나눠서)");
+            }
+            catch (System.Exception ex)
+            {
+                // a closed drawing and the like: the filter stays in use, as when the check could not run
+                Jobs.Remove(job);
+                PluginLog.Write("ASH 개체 선택 필터 검사", ex);
+            }
+        }
+    }
 
     static bool IsAsh(Entity? e, Transaction tr)
     {

@@ -78,18 +78,31 @@ internal static class SaveCheck
         DrawingUnits.PerMeter = perMeter;
         try
         {
-            using (PluginLog.Time("저장 검증"))
+            ASH.Core.Layout.Layout layout;
+            bool ash;
+            // on the main thread only the read; the check and the folder's files run on a worker (0.3 s rule: a 200 MB drawing's save already took long)
+            using (PluginLog.Time("저장 검증 읽기"))
             using (var tr = db.TransactionManager.StartTransaction()) // read only, never committed
             {
-                bool ash = HasAshLayers(db, tr);
+                ash = HasAshLayers(db, tr);
                 // no ASH layer, no ASH object: nothing to read
-                var layout = ash ? DrawingReader.Read(db, tr) : new ASH.Core.Layout.Layout();
-                var (errors, warnings) = CheckCommands.Count(layout);
+                layout = ash ? DrawingReader.Read(db, tr) : new ASH.Core.Layout.Layout();
+            }
+            MainThread.Background(() =>
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var counts = CheckCommands.Count(layout, perMeter);
+                var next = steps ? NextStepsPanel.Compute(file, layout, ash, perMeter, counts) : null;
+                PluginLog.Write($"시간 저장 검증 검사(백그라운드) {sw.ElapsedMilliseconds} ms");
+                return (counts, next);
+            }, r =>
+            {
+                var (errors, warnings) = r.counts;
                 if (check && layout.Paths.Count + layout.Cps.Count + layout.Blocks.Count > 0)
                     PaletteStatus.Set(errors + warnings == 0 ? "검증: 문제 없음" : $"검증: 오류 {errors} · 경고 {warnings}");
                 // the palette shows the active drawing; a save of another one (save all) leaves it alone
-                if (steps) NextStepsPanel.Update(file, layout, ash, (errors, warnings));
-            }
+                if (r.next != null && Application.DocumentManager.MdiActiveDocument?.Database == db) NextStepsPanel.Apply(r.next);
+            }, "save check");
         }
         finally { DrawingUnits.PerMeter = before; }
     }

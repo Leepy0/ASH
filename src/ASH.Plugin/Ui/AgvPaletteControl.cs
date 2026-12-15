@@ -337,24 +337,38 @@ public sealed class AgvPaletteControl : UserControl
         _tip.SetToolTip(text.Box, "이름·정보 검색");
         var count = Theme.Words("", Theme.Note, Theme.Muted);
         var list = new RowList(("이름", 72), ("정보", 140));
+        // per loaded list, made once: each row's shown words and its ListViewItem, so a keystroke only filters (0.3 s rule with thousands of objects)
+        var words = new List<string>();
+        var rows = new List<ListViewItem>();
+        void Load(List<FoundObject> items)
+        {
+            all = items;
+            words = all.Select(o => Ko(o.Kind + " " + o.Name + " " + o.Info)).ToList();
+            rows = all.Select(o => new ListViewItem(new[] { o.Name, Ko(o.Kind + " · " + o.Info) }) { Tag = o, ToolTipText = o.Name + "  " + Ko(o.Info) }).ToList();
+        }
         void Apply()
         {
-            list.BeginUpdate();
-            list.Items.Clear();
             var cat = category.SelectedIndex >= 0 ? ObjectIndex.Categories[category.SelectedIndex] : ObjectIndex.All;
             var q = text.Box.Text.Trim();
+            var shown = new List<ListViewItem>();
             // the words shown (로딩, 수용 대수 ...) find a row as well as the drawing's own values (load, CAP ...)
-            foreach (var o in all.Where(o => ObjectIndex.Matches(o, cat, q) || ObjectIndex.Matches(o, cat, "") && Ko(o.Kind + " " + o.Name + " " + o.Info).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0))
-                list.Items.Add(new ListViewItem(new[] { o.Name, Ko(o.Kind + " · " + o.Info) }) { Tag = o, ToolTipText = o.Name + "  " + Ko(o.Info) });
+            for (int i = 0; i < all.Count; i++)
+            {
+                var o = all[i];
+                if (ObjectIndex.Matches(o, cat, q) || ObjectIndex.Matches(o, cat, "") && words[i].IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0) shown.Add(rows[i]);
+            }
+            list.BeginUpdate();
+            list.Items.Clear();
+            list.Items.AddRange(shown.ToArray()); // one call: adding rows one by one redrew per row
             list.EndUpdate();
             count.Text = loaded ? $"{list.Items.Count} / {all.Count}" : "";
         }
         category.SelectedIndexChanged += (o, e) => Apply();
         text.Box.TextChanged += (o, e) => Apply();
         list.Picked += item => { if (item.Tag is FoundObject f) Navigator.Go(f.At.X, f.At.Y, f.Handle); };
-        PaletteStatus.Objects = items => OnUi(() => { all = items.ToList(); loaded = true; PaletteStatus.WantsObjects = true; Apply(); });
+        PaletteStatus.Objects = items => OnUi(() => { Load(items.ToList()); loaded = true; PaletteStatus.WantsObjects = true; Apply(); });
         _lists.Opened += i => { if (i == ListArea.Finder) AgvPalette.Send("AGVFIND"); }; // every visit fills the list afresh
-        Action cleared = () => OnUi(() => { all = new List<FoundObject>(); loaded = false; Apply(); });
+        Action cleared = () => OnUi(() => { Load(new List<FoundObject>()); loaded = false; Apply(); });
         PaletteStatus.Cleared += cleared;
         Disposed += (o, e) => PaletteStatus.Cleared -= cleared;
         var top = new Rows { Dock = DockStyle.Top };
