@@ -26,6 +26,17 @@ public static class ObjectIndex
     public static readonly string[] Categories = new[] { All, AllPaths, PathTag("단방향"), PathTag("양방향"), PathTag("지선"), PathTag("크랩"), AllCps }
         .Concat(CpTypes.All.Select(CpTag)).Concat(new[] { Blocks, Stations }).ToArray();
 
+    /// <summary>The kind a category entry filters by: 경로 for every path entry, CP for every CP entry, the entry itself otherwise.</summary>
+    public static string Section(string category) =>
+        category == AllPaths || category.StartsWith(PathTag(""), StringComparison.Ordinal) ? "경로"
+        : category == AllCps || category.StartsWith(CpTag(""), StringComparison.Ordinal) ? "CP"
+        : category;
+
+    /// <summary>True when entry <paramref name="index"/> of <see cref="Categories"/> starts another kind than the entry above it:
+    /// the palette's category list draws a dividing line above it.</summary>
+    public static bool StartsSection(int index) =>
+        index > 0 && index < Categories.Length && Section(Categories[index]) != Section(Categories[index - 1]);
+
     public static List<FoundObject> Build(Layout l, double unitsPerMeter)
     {
         if (unitsPerMeter <= 0) unitsPerMeter = 1;

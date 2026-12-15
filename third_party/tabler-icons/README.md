@@ -7,7 +7,7 @@
 - 팔레트·리본 같은 아이콘. 리본은 화면 배율대로 그려 125\~150 %에서도 선명
 - 추가: SVG 복사 → `GlyphKind` 값과 `Glyphs` 대응표에 한 줄 → `PaletteHost.exe <out.txt> --ribbon` 의 아이콘 줄 `같음` 확인
 
-## 명령 → 아이콘 (51개 파일, GlyphKind 52개)
+## 명령 → 아이콘 (52개 파일, GlyphKind 53개)
 
 | 단계 | 명령 | GlyphKind | Tabler |
 |---|---|---|---|
@@ -39,7 +39,8 @@
 | CP | 경로 따라 이동 `AGVCPMOVE` | CpMove | `arrow-move-right` |
 | CP | 상세 모드 | Detail | `list-details` |
 | 교통제어 | 교통제어 자동 생성 `AGVTRAFFIC` | Traffic | `traffic-lights` |
-| 교통제어 | block 생성 `AGVBLOCKAUTO` | Block | `square-dashed` |
+| 교통제어 | block 자동 생성 `AGVBLOCKAUTO` | Block | `square-dashed` |
+| 교통제어 | block 그리기 `AGVBLOCKDRAW` | BlockDraw | `square-plus` |
 | 교통제어 | 교통 CP 생성 `AGVCPAUTO` | TrafficCp | `map-pin-plus` |
 | 교통제어 | block 채번 `AGVBLOCKNUM` | BlockNum | `hash` |
 | 검증 | 검증 `AGVCHECK` | Check | `list-check` |

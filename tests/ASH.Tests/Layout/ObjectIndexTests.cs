@@ -28,6 +28,15 @@ public class ObjectIndexTests
     static string[] Names(string category, string? text = null) =>
         ObjectIndex.Build(Sample(), 1).Where(o => ObjectIndex.Matches(o, category, text)).Select(o => o.Name).OrderBy(n => n).ToArray();
 
+    [Fact] public void Category_list_draws_a_line_where_the_kind_changes()
+    {
+        var starts = Enumerable.Range(0, ObjectIndex.Categories.Length).Where(ObjectIndex.StartsSection).Select(i => ObjectIndex.Categories[i]).ToArray();
+        Assert.Equal(new[] { ObjectIndex.AllPaths, ObjectIndex.AllCps, ObjectIndex.Blocks, ObjectIndex.Stations }, starts);
+        Assert.False(ObjectIndex.StartsSection(0));
+        Assert.Equal("경로", ObjectIndex.Section(ObjectIndex.PathTag("크랩")));
+        Assert.Equal("CP", ObjectIndex.Section(ObjectIndex.CpTag("load")));
+    }
+
     [Fact] public void Every_object_of_the_drawing_is_listed_once()
         => Assert.Equal(new[] { "B001", "L001", "L002", "P001", "P002", "P003", "P004", "ST1", "T001" }, Names(ObjectIndex.All));
 

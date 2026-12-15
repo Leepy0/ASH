@@ -32,7 +32,7 @@
 | 1 준비 | | 양식 초기화 `AGVINIT` | 설정(`ExportCommands.OpenSettings`), 서버 설정 `AGVSERVER`, 도면 경량화 `AGVLITE`, 경량화 조정 `AGVLITEX`, 레이어 색상 `AGVLAYERCOLOR`, 리본 탭 `AGVRIBBON` | |
 | 2 경로 | | 경로 그리기 `AGVPATH` | 경로 정리 `AGVTIDY`, 방향 반전 `AGVREVERSE`, 평행 복제 `AGVOFFSET`, 흐름 보기 `AGVFLOW` | 편집: 끝 연결 `AGVCONNECT`, 경로 잇기 `AGVJOIN`, 필렛 `AGVFILLET`, 교차 분할 `AGVSPLIT` \| 선→경로 변환 `AGVCONVERT`, 배열 복제 `AGVARRAY` \| 방향표 크기 `AGVARROW`. 종류: 종류 변경 `AGVPTYPE` \| 붓 · 단방향, 붓 · 양방향, 붓 · 지선, 붓 · 크랩(`AGVPBRUSH O/T/S/C`) |
 | 3 CP | 그룹, 접두어, 수용 대수 | CP 배치 `AGVCP`(현재 종류) | 순서 배치 `AGVCPROUTE` | 편집: 선택 CP 편집 `AGVCPEDIT`, 번호 다시 매기기 `AGVCPRENUM`, 경로 따라 이동 `AGVCPMOVE` \| 상세 모드(체크) |
-| 4 교통제어 | | 교통제어 자동 생성 `AGVTRAFFIC` | block 생성 `AGVBLOCKAUTO`, 교통 CP 생성 `AGVCPAUTO`, block 채번 `AGVBLOCKNUM` | |
+| 4 교통제어 | | 교통제어 자동 생성 `AGVTRAFFIC` | block 자동 생성 `AGVBLOCKAUTO`, block 그리기 `AGVBLOCKDRAW`, 교통 CP 생성 `AGVCPAUTO`, block 채번 `AGVBLOCKNUM` | |
 | 5 검증 | | 검증 `AGVCHECK` | | |
 | 6 입력 | | 엑셀 양식 `AGVEXCEL` | 공급 설정 `AGVINPUT`, 엑셀·도면 비교 `AGVEXCELDIFF` | |
 | 7 실행 | | 서버로 보내기 `AGVSEND` | 작업 화면(새 명령), 모델 생성 `AGVMODEL`, 빌드·실행 `AGVRUN`, 결과 올리기 `AGVRESULTUP` | 원인: 원인 표시 `AGVCAUSE`, 작업 고르기 `AGVCAUSEJOB`, 원인 지우기 `AGVCAUSECLEAR` |
