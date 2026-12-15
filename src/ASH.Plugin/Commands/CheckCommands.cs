@@ -73,7 +73,8 @@ public sealed class CheckCommands
         Ui.PaletteStatus.SetCheck(errors, findings.Count - errors); // the same count as Count: the chip, step 5 and the problem tab agree whoever counted
         // only problems exist in this list; what does not block a model is a warning, as in the count
         Ui.PaletteStatus.SetFindings(findings.Select(f => new Ui.FindingRow(FindingText.Label(f.Code), f.EntityId ?? "", f.Message,
-            f.Where.X, f.Where.Y, !(f.Where.X == 0 && f.Where.Y == 0), !ModelCommands.Blocking.Contains(f.Code))).Concat(cause).ToList());
+            f.Where.X, f.Where.Y, !(f.Where.X == 0 && f.Where.Y == 0), !ModelCommands.Blocking.Contains(f.Code),
+            handle: ObjectIndex.HandleOf(layout, f.EntityId, f.Where))).Concat(cause).ToList());
     }
 
     /// <summary>The check without a word: findings that block a model (ModelCommands.Blocking) and the others. Uses DrawingUnits.PerMeter like Report.</summary>
@@ -120,7 +121,8 @@ public sealed class CheckCommands
                 bool at = i.X is double && i.Y is double;
                 var p = at ? CauseFrame.ToDrawing(i.X!.Value, i.Y!.Value, s.Origin, s.Scale) : default;
                 ed.WriteMessage($"\n[원인] {text}" + (at ? $" ({p.X:0.###}, {p.Y:0.###})" : ""));
-                rows.Add(new Ui.FindingRow(i.Kind != CauseKinds.Clearance ? "원인" : i.Severity >= 2 ? "교차" : "간격 부족", i.Where, text, p.X, p.Y, at, note: true));
+                rows.Add(new Ui.FindingRow(i.Kind != CauseKinds.Clearance ? "원인" : i.Severity >= 2 ? "교차" : "간격 부족", i.Where, text, p.X, p.Y, at, note: true,
+                    handle: at ? ObjectIndex.HandleOf(layout, i.Where, p) : null));
             }
         }
         catch (System.Exception ex) when (!(ex is OperationCanceledException))
