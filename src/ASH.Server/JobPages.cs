@@ -181,7 +181,7 @@ document.querySelectorAll('table.sort').forEach(function(t){
     /// <paramref name="nav"/> marks the sidebar entry (home, analyses, films, files, admin); <paramref name="fill"/> makes main a full-height column (lanes, maps) instead of a scrolling page.</summary>
     public static string Page(string title, string body, string? script = null, string? nav = null, bool fill = false)
     {
-        var side = new StringBuilder("<nav class=\"side\" aria-label=\"메뉴\"><a href=\"/\" class=\"logo\" aria-label=\"ASH 홈\">ASH</a>");
+        var side = new StringBuilder("<nav class=\"side\" aria-label=\"메뉴\"><a href=\"/\" class=\"logo\" aria-label=\"LSH 홈\">LSH</a>");
         foreach (var n in Nav) side.Append(NavLink(n.Key, n.Label, n.Href, nav));
         side.Append(Bell).Append(NavLink("admin", "관리", "/admin/settings", nav, "end")).Append("</nav>");
         return "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + H(title) + "</title>" +
@@ -218,9 +218,9 @@ fetch('/admin/update-banner',{credentials:'same-origin',cache:'no-store'}).then(
   function ls(v){ try{ if(v===undefined) return localStorage.getItem(KEY); localStorage.setItem(KEY,v); }catch(e){} return null; }
   function perm(){ return native?Notification.permission:'insecure'; }
   var TXT={'default':['알림 켜기','클릭하면 브라우저 알림을 허용할지 묻습니다. 내 작업·영상이 끝나거나 실패하면 다른 탭을 보고 있어도 알려 드립니다.'],
-    granted:['알림 켜짐 ✓','내 작업·영상이 끝나거나 실패하면 브라우저 알림으로 알려 드립니다(ASH 화면이 한 곳이라도 열려 있어야 합니다).'],
+    granted:['알림 켜짐 ✓','내 작업·영상이 끝나거나 실패하면 브라우저 알림으로 알려 드립니다(LSH 화면이 한 곳이라도 열려 있어야 합니다).'],
     denied:['알림 차단됨','브라우저에서 차단되어 있습니다. 주소창 왼쪽 자물쇠(사이트 설정) → 알림 → 허용으로 바꾼 뒤 새로 읽어 주세요.'],
-    insecure:['화면 안 알림','이 주소(http)에서는 브라우저 알림을 쓸 수 없어, 열려 있는 ASH 화면 안에 알려 드립니다. https 또는 localhost 주소에서는 브라우저 알림을 쓸 수 있습니다.']};
+    insecure:['화면 안 알림','이 주소(http)에서는 브라우저 알림을 쓸 수 없어, 열려 있는 LSH 화면 안에 알려 드립니다. https 또는 localhost 주소에서는 브라우저 알림을 쓸 수 있습니다.']};
   function paint(){ var p=perm(), t=TXT[p]||TXT['default']; bell.setAttribute('data-s',p); bt.textContent=t[0]; bell.title=t[1]; bell.setAttribute('aria-label',t[0]+'. '+t[1]); }
   function toast(e){
     var el=document.createElement(e.href?'a':'div'), b=document.createElement('b');
@@ -338,14 +338,14 @@ tr.over td{background:var(--red-b)}tr.under td{color:var(--sub2)}
           .Append(Kpi("보통 한 작업", q.Typical is { } t ? H(Dur(t)) : "-", "&nbsp;", "", "t2"))
           .Append(Kpi("지금 보내면 시작 예상", q.Start is { } s ? H(SeoulTime.Text(s)) : "-", "&nbsp;", "", "t2"))
           .Append("</div>");
-        sb.Append("<div class=\"t4\" style=\"margin:8px 0 0\" title=\"작업은 ZWCAD의 ASH에서 서버로 보내기로 올립니다. 먼저 온 순서로 하나씩 실행합니다.\">ZWCAD의 ASH에서 \"서버로 보내기\"로 올린 작업</div>");
+        sb.Append("<div class=\"t4\" style=\"margin:8px 0 0\" title=\"작업은 ZWCAD의 LSH에서 서버로 보내기로 올립니다. 먼저 온 순서로 하나씩 실행합니다.\">ZWCAD의 LSH에서 \"서버로 보내기\"로 올린 작업</div>");
         if (admin)
             sb.Append($"<p class=\"t4\" style=\"margin:6px 0 0\">{(archived ? $"보관한 작업 {archivedCount}건 포함 · <a href=\"/admin/jobs\">보관한 작업 숨기기</a>" : $"보관한 작업 {archivedCount}건은 숨김 · <a href=\"/admin/jobs?archived=1\">함께 보기</a>")}</p>");
         sb.Append("<div class=\"box\">");
         JobTable(sb, jobs, true, admin ? (archived ? "?archived=1" : "") : null, analyses);
         sb.Append("</div>");
         if (jobs.Count > 0) sb.Append(SortScript);
-        return Page("ASH 작업 대기열", sb.ToString(), nav: "admin");
+        return Page("LSH 작업 대기열", sb.ToString(), nav: "admin");
     }
 
     /// <summary>A job as people know it: "분석 › 안 vN" (the analysis pages' wording), else "(미분류) 프로젝트 / 안" for a job filed in no analysis.</summary>
@@ -446,7 +446,7 @@ tr.over td{background:var(--red-b)}tr.under td{color:var(--sub2)}
             default: Summary(sb, j, v, prices, canCancel); if (store != null) LimitPage.Section(sb, store, j, "/jobs/" + j.Id); break;
         }
         sb.Append("</div>");
-        return Page($"ASH 작업 {j.Id}", sb.ToString(), j.Finished ? null : PollScript("/api/jobs/" + j.Id, new Dictionary<string, string> { [j.Id] = j.State }), nav: "analyses");
+        return Page($"LSH 작업 {j.Id}", sb.ToString(), j.Finished ? null : PollScript("/api/jobs/" + j.Id, new Dictionary<string, string> { [j.Id] = j.State }), nav: "analyses");
     }
 
     static void Summary(StringBuilder sb, JobInfo j, JobView? v, IReadOnlyDictionary<string, PriceRow>? prices, bool canRerun = false)

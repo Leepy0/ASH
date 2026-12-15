@@ -94,6 +94,6 @@ public static class FilmPages
             }
             sb.Append("</div>");
         }
-        return Page("ASH 영상", sb.ToString(), script, nav: "films");
+        return Page("LSH 영상", sb.ToString(), script, nav: "films");
     }
 }

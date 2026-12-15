@@ -146,6 +146,6 @@ document.querySelectorAll('a[data-tab]').forEach(function(a){
         }
         if (v.Reports.Count == 0) sb.Append("<div class=\"empty\">영상이 끝나면 보고서를 받을 수 있습니다</div>");
         sb.Append(LaneEnd).Append("</div>");
-        return Page("ASH", sb.ToString(), pollScript, nav: "home", fill: true);
+        return Page("LSH", sb.ToString(), pollScript, nav: "home", fill: true);
     }
 }

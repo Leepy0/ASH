@@ -66,7 +66,7 @@ public static class CellDump
     {
         FontFreeGraphicEngine.Install();
         var lines = File.ReadAllLines(path, Encoding.UTF8);
-        if (lines.Length == 0 || lines[0] != Header) throw new FormatException(path + " 은(는) ASH 셀 스냅샷이 아닙니다.");
+        if (lines.Length == 0 || lines[0] != Header) throw new FormatException(path + " 은(는) LSH 셀 스냅샷이 아닙니다.");
         var wb = new XLWorkbook();
         var sheets = new Dictionary<string, IXLWorksheet>(StringComparer.Ordinal);
         for (int i = 1; i < lines.Length; i++)

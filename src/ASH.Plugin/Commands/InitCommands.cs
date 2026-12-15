@@ -24,7 +24,7 @@ public sealed class InitCommands
         var ed = doc.Editor;
         // a drawing that already has the ASH form is changed by a second run (layer colours, block definitions, object colours); the first run asks nothing
         if (HasForm(doc.Database)
-            && !Ui.ConfirmDialog.Ask("양식 초기화", System.IO.Path.GetFileName(doc.Name), "ASH 레이어 색·블록 정의 복구, 객체 색 ByLayer로", "Ctrl+Z"))
+            && !Ui.ConfirmDialog.Ask("양식 초기화", System.IO.Path.GetFileName(doc.Name), "LSH 레이어 색·블록 정의 복구, 객체 색 ByLayer로", "Ctrl+Z"))
         {
             Ui.PaletteStatus.Set("AGVINIT 취소");
             return;
@@ -39,7 +39,7 @@ public sealed class InitCommands
                 int recolored = ByLayerOnAshLayers(doc.Database, tr) + DrawingWriter.SyncTrafficCpLayers(doc.Database, tr);
                 var missing = MissingCpTags(doc.Database, tr);
                 tr.Commit();
-                ed.WriteMessage($"\nASH 양식 초기화: 새로 만든 항목 {made}개, 레이어 색·블록 정의 복구 {fixedDefs}개, 색을 ByLayer로, 숨김을 표시로 되돌린 객체 {recolored}개.");
+                ed.WriteMessage($"\nLSH 양식 초기화: 새로 만든 항목 {made}개, 레이어 색·블록 정의 복구 {fixedDefs}개, 색을 ByLayer로, 숨김을 표시로 되돌린 객체 {recolored}개.");
                 Ui.PaletteStatus.Set($"AGVINIT 완료: 새 항목 {made}개" + (missing.Count > 0 ? ", CP 어트리뷰트 누락 경고" : ""));
                 Ui.NextStepsPanel.Recount();
                 if (missing.Count > 0)

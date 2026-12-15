@@ -22,7 +22,7 @@ public sealed class LayerColorDialog : Form
 
     public LayerColorDialog(IReadOnlyDictionary<string, short> current)
     {
-        Text = "ASH 레이어 색상";
+        Text = "LSH 레이어 색상";
         Font = Theme.Base;
         ForeColor = Theme.Text;
         BackColor = Theme.Panel;
@@ -43,7 +43,7 @@ public sealed class LayerColorDialog : Form
         table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         int row = 0;
         // what the dialog sets, as a tooltip on every number box
-        const string intro = "AutoCAD 색 번호(1–255)로 정합니다. 바꾼 색은 이 PC에 저장되어 현재 도면과 이후 모든 ASH 명령에 쓰입니다.";
+        const string intro = "AutoCAD 색 번호(1–255)로 정합니다. 바꾼 색은 이 PC에 저장되어 현재 도면과 이후 모든 LSH 명령에 쓰입니다.";
         foreach (var layer in LayerColors.Table)
         {
             short start = current.TryGetValue(layer.Layer, out var v) && LayerColors.IsAci(v) ? v : layer.Default;

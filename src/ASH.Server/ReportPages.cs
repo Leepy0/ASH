@@ -166,7 +166,7 @@ tr{break-inside:avoid}thead{display:table-header-group}.kpi,.rf>div{break-inside
         if (r == null)
         {
             sb.Append("<div class=\"empty\">결과가 나온 버전이 없습니다. 버전이 끝나면 보고서를 만들 수 있습니다.</div></section></article>");
-            return JobPages.Page("ASH 보고서 " + a.Name, sb.ToString(), nav: "analyses");
+            return JobPages.Page("LSH 보고서 " + a.Name, sb.ToString(), nav: "analyses");
         }
         sb.Append($"<p class=\"t3\">기준 버전 <b>{H(r.Version)}</b> · 완료 {H(When(r.Job.FinishedUtc))} · 작성 {H(When(DateTime.UtcNow))}{(a.Note.Length > 0 ? " · " + H(a.Note) : "")}</p>");
         sb.Append("<div class=\"kpis\">");
@@ -205,6 +205,6 @@ tr{break-inside:avoid}thead{display:table-header-group}.kpi,.rf>div{break-inside
             sb.Append("</div>");
         }
         sb.Append("</section></article>");
-        return JobPages.Page("ASH 보고서 " + a.Name, sb.ToString(), nav: "analyses");
+        return JobPages.Page("LSH 보고서 " + a.Name, sb.ToString(), nav: "analyses");
     }
 }

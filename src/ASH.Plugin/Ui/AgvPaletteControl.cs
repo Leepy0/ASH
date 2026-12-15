@@ -131,7 +131,7 @@ public sealed class AgvPaletteControl : UserControl
     private Control Header(out Label file)
     {
         var header = new Panel { Dock = DockStyle.Top, Height = Theme.H(36, Theme.Title), BackColor = Theme.Panel };
-        var title = new Label { Text = "ASH", Font = Theme.Title, ForeColor = Theme.Text, AutoSize = true };
+        var title = new Label { Text = "LSH", Font = Theme.Title, ForeColor = Theme.Text, AutoSize = true };
         var name = Theme.Words("", Theme.Body, Theme.Muted);
         file = name;
         // icon-only: the header fits the 260 px minimum width

@@ -15,7 +15,7 @@ public static class UpdateMessages
     {
         switch (s.State)
         {
-            case UpdateState.Available: return $"ASH {Show(m.Version)} 사용 가능 — AGVUPDATE로 받기";
+            case UpdateState.Available: return $"LSH {Show(m.Version)} 사용 가능 — AGVUPDATE로 받기";
             case UpdateState.BelowMinimum: return $"현재 버전이 최소 지원({Show(m.MinSupported)})보다 낮습니다 — AGVUPDATE";
             case UpdateState.UpToDate: return null;
             default: return s.Message;
@@ -23,7 +23,7 @@ public static class UpdateMessages
     }
 
     /// <summary>AGVUPDATE's first line, whatever the outcome. Build metadata (+sha) is dropped.</summary>
-    public static string Current(string version) => $"현재 ASH {Show(version)}";
+    public static string Current(string version) => $"현재 LSH {Show(version)}";
 
     public static string CheckFailed(Exception e) => $"업데이트 확인 실패({Reason(e)})";
 

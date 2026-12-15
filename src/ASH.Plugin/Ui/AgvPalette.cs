@@ -29,9 +29,9 @@ public sealed class AgvPalette
             if (_set == null)
             {
                 // assigned only after Add succeeded: a failed build is retried by the next call instead of leaving an empty palette
-                var set = new PaletteSet("ASH", new Guid("6f1a6c2e-5b7d-4e7a-9c3b-a5b000000001")) { MinimumSize = new Size(260, 400) };
+                var set = new PaletteSet("LSH", new Guid("6f1a6c2e-5b7d-4e7a-9c3b-a5b000000001")) { MinimumSize = new Size(260, 400) };
                 var control = new AgvPaletteControl();
-                set.Add("ASH", control);
+                set.Add("LSH", control);
                 _set = set;
                 _control = control;
                 PluginLog.Write("palette created");
@@ -45,7 +45,7 @@ public sealed class AgvPalette
         catch (System.Exception ex)
         {
             PluginLog.Write("AGVPALETTE failed", ex);
-            Application.DocumentManager.MdiActiveDocument?.Editor.WriteMessage("\nASH 팔레트를 열지 못했습니다: " + ex.Message + "\n로그: " + PluginLog.Path);
+            Application.DocumentManager.MdiActiveDocument?.Editor.WriteMessage("\nLSH 팔레트를 열지 못했습니다: " + ex.Message + "\n로그: " + PluginLog.Path);
         }
     }
 
@@ -72,7 +72,7 @@ public sealed class AgvPalette
             PluginLog.Write("sent " + cmd);
             return true;
         }
-        catch (System.Exception ex) { PluginLog.Write("send " + cmd + " failed", ex); doc.Editor.WriteMessage("\nASH: " + ex.Message); return false; } // never let it reach the WinForms/WPF click handler
+        catch (System.Exception ex) { PluginLog.Write("send " + cmd + " failed", ex); doc.Editor.WriteMessage("\nLSH: " + ex.Message); return false; } // never let it reach the WinForms/WPF click handler
         finally
         {
             // the clicked palette button keeps focus otherwise, so the next Enter clicks it again (and hits the guard above) instead of answering the command

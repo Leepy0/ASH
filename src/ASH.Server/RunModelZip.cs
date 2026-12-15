@@ -70,7 +70,7 @@ public static class RunModelZip
     /// <summary><paramref name="stand"/>: the cycle count model the run ran in, when it is not here and the base model stands in for it.</summary>
     static string Readme(string model, ProjectInput input, RunScenario s, string jobId, string runId, bool built, string amHome, string? stand) => string.Join("\r\n", new[]
     {
-        $"ASH 작업 {jobId} · 실행 {runId}",
+        $"LSH 작업 {jobId} · 실행 {runId}",
         "",
         "이 실행을 AutoMod 창에서 그대로 보려면:",
         "1. 이 zip을 빈 폴더에 모두 풉니다.",

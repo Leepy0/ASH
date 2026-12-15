@@ -66,7 +66,7 @@ public static class ServerPages
             running == null ? (d.WorkerOn ? "작업 실행 켜짐" : "<span class=\"bad\">작업 실행 꺼짐</span>")
                 : $"<a href=\"/jobs/{H(running.Id)}\">{H(JobName(running, d.Analyses))}</a>{(running.Phase != null ? " · " + H(running.Phase) : "")} · 실행 {running.RunsDone}회"));
         sb.Append(Card("대기", $"{queued}건", d.Queue.Typical is { } t ? $"보통 한 작업 {Dur(t)}" + (d.Queue.Start is { } st ? $" · 시작 예상 {H(SeoulTime.Text(st))}" : "") : "먼저 온 순서로 하나씩"));
-        sb.Append(Card("ASH 배포 버전", cur == null ? "-" : H(cur.Version), cur == null ? "게시된 버전이 없습니다." : "게시 " + H(SeoulTime.FromIso(cur.Published))));
+        sb.Append(Card("LSH 배포 버전", cur == null ? "-" : H(cur.Version), cur == null ? "게시된 버전이 없습니다." : "게시 " + H(SeoulTime.FromIso(cur.Published))));
         sb.Append(Card("서버 프로그램", H(u.Current), H(u.LastResult)));
         sb.Append("</div>");
 
@@ -82,7 +82,7 @@ public static class ServerPages
         var (s, g, u, r) = (d.Releases, d.GitHub, d.Updater, d.Runner);
         var cur = s.GetCurrent()?.Manifest;
         var sb = new StringBuilder("<div class=\"grid st\" id=\"stbox\"><section class=\"box\"><h2>배포</h2><dl class=\"kv\">");
-        if (cur == null) sb.Append("<dt>ASH</dt><dd>게시된 버전이 없습니다.</dd>");
+        if (cur == null) sb.Append("<dt>LSH</dt><dd>게시된 버전이 없습니다.</dd>");
         else sb.Append($"<dt>현재 버전</dt><dd><b>{H(cur.Version)}</b></dd><dt>최소 지원</dt><dd>{H(cur.MinSupported)}</dd>")
                .Append($"<dt>게시 시각(서울)</dt><dd>{H(SeoulTime.FromIso(cur.Published))}</dd>")
                .Append($"<dt>설치 파일</dt><dd><a href=\"/download/{Uri.EscapeDataString(cur.File)}\">{H(cur.File)}</a> <span class=\"muted\">({cur.Size:N0} bytes)</span></dd>");
@@ -184,7 +184,7 @@ public static class ServerPages
         if (!uploadsEnabled)
         {
             sb.Append("<div class=\"msg warn\">웹 설정이 꺼져 있습니다. 서버 PC의 appsettings.json에 <code>Admin:Password</code>(4~20자, 영문·숫자·특수문자, 공백·한글 없음)를 바르게 적고 서비스를 다시 시작하면 쓸 수 있습니다.</div></section></div>");
-            return Page("ASH 서버 설정", sb.ToString(), nav: "admin");
+            return Page("LSH 서버 설정", sb.ToString(), nav: "admin");
         }
         if (error != null) sb.Append($"<div class=\"msg bad\" role=\"alert\">{H(error)}</div>");
         sb.Append("<form method=\"post\" action=\"/admin/login\">")
@@ -192,7 +192,7 @@ public static class ServerPages
           .Append("<label for=\"token\"><b>관리자 암호</b></label><div style=\"margin-top:6px\"><input type=\"password\" id=\"token\" name=\"token\" autocomplete=\"current-password\" required autofocus>")
           .Append("<div class=\"help\">appsettings.json의 Admin:Password 값입니다. 확인되면 이 브라우저는 8시간 동안 로그인 상태로 남습니다.</div></div>")
           .Append("<div class=\"actions\"><button class=\"primary\">확인</button></div></form></section></div>");
-        return Page("ASH 서버 설정", sb.ToString(), nav: "admin");
+        return Page("LSH 서버 설정", sb.ToString(), nav: "admin");
     }
 
     public sealed record SettingsView(JsonObject File, string FilePath, Func<string, string?>? Submitted, SettingsSave? Saved, string? RestartBlocked, JobInfo? Running);
@@ -254,7 +254,7 @@ public static class ServerPages
     /// <param name="tab">"jobs" (작업 현황, the default) or "server" (서버 설정: status, the settings form, restart)</param>
     public static string Settings(SettingsView v, StatusData status, string tab)
     {
-        if (tab != "server") return Page("ASH 서버 설정", AdminHead("jobs") + "<div class=\"panel\">" + JobsStatus(status) + "</div>", nav: "admin");
+        if (tab != "server") return Page("LSH 서버 설정", AdminHead("jobs") + "<div class=\"panel\">" + JobsStatus(status) + "</div>", nav: "admin");
         var sb = new StringBuilder(AdminHead("server")).Append("<div class=\"panel\">").Append(ServerStatus(status));
         if (v.Saved is { } r)
         {
@@ -303,6 +303,6 @@ public static class ServerPages
             sb.Append("<div class=\"actions\"><button class=\"primary\">서비스 다시 시작</button></div></form>");
         }
         sb.Append("</section>").Append(FsPicker.Html).Append("</div>");
-        return Page("ASH 서버 설정", sb.ToString(), SettingsScript + FsPicker.Script, "admin");
+        return Page("LSH 서버 설정", sb.ToString(), SettingsScript + FsPicker.Script, "admin");
     }
 }

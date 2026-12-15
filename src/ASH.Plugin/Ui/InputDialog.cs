@@ -69,7 +69,7 @@ public sealed class InputDialog : Form
         Action<IReadOnlyList<CellEdit>> apply, Func<XLWorkbook> read, Func<string, XLWorkbook> readOther, string note = "")
     {
         _wb = wb; _cps = cpsByType; _cpNames = cpNames; _apply = apply; _read = read; _readOther = readOther; _note = note; _path = path;
-        Text = "ASH 공급 설정 · " + System.IO.Path.GetFileName(path);
+        Text = "LSH 공급 설정 · " + System.IO.Path.GetFileName(path);
         Font = Theme.Base;
         ForeColor = Theme.Text;
         BackColor = Theme.Panel;

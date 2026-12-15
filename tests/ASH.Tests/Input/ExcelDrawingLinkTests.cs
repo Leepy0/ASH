@@ -290,7 +290,7 @@ public class ExcelDrawingLinkTests
                 var m = wb.Worksheet("Materials");
                 var c = m.Cell(3, Col(m, "SupplyToCP"));
                 Assert.Equal(XLColor.FromArgb(ExcelMarks.ErrorRgb), c.Style.Fill.BackgroundColor);
-                Assert.StartsWith("ASH 검증(오류)", c.GetComment().Text); Assert.Contains("SupplyToCP 'XX'", c.GetComment().Text);
+                Assert.StartsWith("LSH 검증(오류)", c.GetComment().Text); Assert.Contains("SupplyToCP 'XX'", c.GetComment().Text);
                 Assert.Equal(XLColor.FromArgb(ExcelMarks.WarnRgb), m.Cell(3, Col(m, "CallThreshold")).Style.Fill.BackgroundColor);
                 Assert.Equal(XLColor.FromArgb(ExcelMarks.WarnRgb), m.Cell(3, Col(m, "Group")).Style.Fill.BackgroundColor);
                 Assert.Equal(3, wb.Worksheets.Sum(w => w.CellsUsed(XLCellsUsedOptions.All).Count(x => x.HasComment && x.GetComment().Text.StartsWith(ExcelMarks.Prefix))));
@@ -310,6 +310,31 @@ public class ExcelDrawingLinkTests
             using (var wb = ExcelReader.Open(path))
                 Assert.Empty(wb.Worksheets.SelectMany(w => w.CellsUsed(XLCellsUsedOptions.All)).Where(x => x.HasComment));
             Assert.Equal("M001", ExcelReader.Read(path).Materials[0].Material);       // the data is untouched
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Marks_From_Before_The_Rename_To_LSH_Are_Still_Cleared()
+    {
+        var path = Tmp();
+        try
+        {
+            ExcelTemplate.Write(path, Drawing());
+            using (var wb = ExcelReader.Open(path))
+            {
+                var m = wb.Worksheet("Materials"); var c = m.Cell(3, Col(m, "SupplyToCP"));
+                c.Style.Fill.BackgroundColor = XLColor.FromArgb(ExcelMarks.ErrorRgb);
+                c.CreateComment().AddText(ExcelMarks.LegacyPrefix + "(오류): 옛 표시");
+                wb.Save();
+            }
+            Assert.True(ExcelMarks.MarkFile(path, new Finding[0]));
+            using (var wb = ExcelReader.Open(path))
+            {
+                var m = wb.Worksheet("Materials"); var c = m.Cell(3, Col(m, "SupplyToCP"));
+                Assert.False(c.HasComment);
+                Assert.Equal(XLFillPatternValues.None, c.Style.Fill.PatternType);
+            }
         }
         finally { File.Delete(path); }
     }
@@ -356,7 +381,7 @@ public class ExcelDrawingLinkTests
             Assert.True(log.FindIndex(e => e is ClearMarksEdit) < log.FindIndex(e => e is MarkEdit));
             var mark = log.OfType<MarkEdit>().Single();
             Assert.Equal(("Materials", 3, Col(wb.Worksheet("Materials"), "SupplyFromCP"), ExcelMarks.WarnRgb), (mark.Sheet, mark.Row, mark.Col, mark.Rgb));
-            Assert.StartsWith("ASH 검증(경고)", mark.Text);
+            Assert.StartsWith("LSH 검증(경고)", mark.Text);
         }
         finally { File.Delete(path); }
     }

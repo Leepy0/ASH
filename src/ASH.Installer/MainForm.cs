@@ -58,7 +58,7 @@ sealed class MainForm : Form
         public override string ToString() =>
             Install.Product + " " + (Install.Version.Length > 0 ? Install.Version : "(버전 모름)")
             + (Install.Language.Length > 0 ? " (" + Install.Language + ")" : "") + " — " + Install.InstallDir
-            + (Supported ? "" : " (미지원: ASH는 ZWCAD " + Program.SupportedVersion + "용)");
+            + (Supported ? "" : " (미지원: LSH는 ZWCAD " + Program.SupportedVersion + "용)");
     }
 
     /// <param name="args">This run's arguments, handed on to a downloaded newer Setup. With /noupdatecheck the GitHub check only runs from its button.</param>
@@ -66,7 +66,7 @@ sealed class MainForm : Form
     {
         _args = args;
         var autoCheck = !args.Contains(SetupUpdate.SkipCheckArg, StringComparer.OrdinalIgnoreCase);
-        Text = "ASH 설치 — AGV Simul Helper";
+        Text = "LSH 설치 — Logistics Simul Helper";
         Font = new Font("Segoe UI", 9.5f);
         BackColor = Back;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -74,8 +74,8 @@ sealed class MainForm : Form
         MinimumSize = new Size(520, 420);
         StartPosition = FormStartPosition.CenterScreen;
 
-        var title = new Label { Text = "ASH 설치", AutoSize = true, Font = new Font("Segoe UI Semibold", 15f), Margin = new Padding(0) };
-        var sub = new Label { Text = "ZWCAD에 ASH 플러그인을 넣고 시작할 때 자동으로 불러오게 등록합니다.", AutoSize = true, ForeColor = Muted, Margin = new Padding(0, 2, 0, 12) };
+        var title = new Label { Text = "LSH 설치", AutoSize = true, Font = new Font("Segoe UI Semibold", 15f), Margin = new Padding(0) };
+        var sub = new Label { Text = "ZWCAD에 LSH 플러그인을 넣고 시작할 때 자동으로 불러오게 등록합니다.", AutoSize = true, ForeColor = Muted, Margin = new Padding(0, 2, 0, 12) };
 
         var add = MakeButton("직접 지정…", false);
         add.Click += (_, _) => AddManual();
@@ -183,7 +183,7 @@ sealed class MainForm : Form
         {
             if (IsDisposed || cts.IsCancellationRequested) return;
             _progress.Value = m.Size > 0 ? (int)Math.Min(100, n * 100 / m.Size) : 0;
-            _ver.Text = $"ASH {m.Version} 받는 중… {n / 1048576.0:0.0} / {m.Size / 1048576.0:0.0} MB";
+            _ver.Text = $"LSH {m.Version} 받는 중… {n / 1048576.0:0.0} / {m.Size / 1048576.0:0.0} MB";
         });
         string? path = null, error = null;
         try
@@ -283,7 +283,7 @@ sealed class MainForm : Form
         {
             if (!UserSettings.TryNormalizeUrl(_server.Text, out server)) { MessageBox.Show(this, "서버 주소는 http:// 또는 https://로 시작해야 합니다. 예: http://server:8082", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); _server.Focus(); return; }
         }
-        if (uninstall && MessageBox.Show(this, "선택한 ZWCAD에서 ASH를 제거할까요?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (uninstall && MessageBox.Show(this, "선택한 ZWCAD에서 LSH를 제거할까요?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         UseWaitCursor = true;
         _install.Enabled = _uninstall.Enabled = false;
         StepRunner? r = null;
@@ -313,8 +313,8 @@ sealed class MainForm : Form
         notes.AddRange(r.FallbackDirs.Select(d => "ZWCAD 폴더에 쓸 수 없어 DLL을 " + d + "에 설치했습니다."));
         var launched = !uninstall && _launch.Checked && Program.LaunchZwcad(targets);
         var done = uninstall ? "제거 완료. ZWCAD를 다시 시작하세요."
-            : launched ? "완료. ZWCAD를 실행했습니다. 잠시 뒤 ASH 탭과 AGV* 명령을 쓸 수 있습니다."
-            : "완료. ZWCAD를 다시 시작하면 ASH 탭과 AGV* 명령을 쓸 수 있습니다.";
+            : launched ? "완료. ZWCAD를 실행했습니다. 잠시 뒤 LSH 탭과 AGV* 명령을 쓸 수 있습니다."
+            : "완료. ZWCAD를 다시 시작하면 LSH 탭과 AGV* 명령을 쓸 수 있습니다.";
         var text = notes.Count == 0 ? done : string.Join(Environment.NewLine + Environment.NewLine, notes);
         if (!uninstall) text += Environment.NewLine + Environment.NewLine + string.Join(Environment.NewLine, NextSteps);
         MessageBox.Show(this, text, Text, MessageBoxButtons.OK, notes.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);

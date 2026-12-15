@@ -70,6 +70,6 @@ public static class NoticePages
         Section(sb, "검토 대기", list.Where(n => n.State == NoticeStore.Draft));
         Section(sb, "공지", list.Where(n => n.State == NoticeStore.Approved));
         Section(sb, "숨김", list.Where(n => n.State == NoticeStore.Hidden));
-        return JobPages.Page("ASH 공지", sb.Append("</div>").ToString(), nav: "admin");
+        return JobPages.Page("LSH 공지", sb.Append("</div>").ToString(), nav: "admin");
     }
 }

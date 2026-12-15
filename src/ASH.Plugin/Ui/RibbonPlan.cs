@@ -55,7 +55,7 @@ public static class RibbonPlan
                     entries.Add(new RibbonEntry(RibbonSlot.Menu, c.Menu, CommandTable.MenuGlyph(step, c.Menu), null,
                         items.Where(m => m.Role == CmdRole.Menu && m.Menu == c.Menu && m.Checked == null).ToList(), new RibbonChoice[0]));
             }
-            res.Add(new RibbonPanelPlan(step == CommandTable.StepAsh ? "ASH" : step == CommandTable.Step3D ? "3D" : step + " " + CommandTable.StepNames[step - 1], entries));
+            res.Add(new RibbonPanelPlan(step == CommandTable.StepAsh ? "LSH" : step == CommandTable.Step3D ? "3D" : step + " " + CommandTable.StepNames[step - 1], entries));
         }
         return res;
     }

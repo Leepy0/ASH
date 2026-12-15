@@ -12,7 +12,7 @@ internal static class ServiceCommand
     /// (unquoted service path, CWE-428); ArgumentList makes the framework escape them for the child's command line.
     /// </summary>
     public static IReadOnlyList<string> BuildCreateArgs(string exe) =>
-        new[] { "create", ServiceName, "binPath=", $"\"{exe}\"", "start=", "auto", "DisplayName=", "ASH Server" };
+        new[] { "create", ServiceName, "binPath=", $"\"{exe}\"", "start=", "auto", "DisplayName=", "LSH Server" };
 
     public static int Run(bool install)
     {

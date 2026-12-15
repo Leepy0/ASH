@@ -53,5 +53,5 @@ internal sealed class FontFreeGraphicEngine : IXLGraphicEngine
     }
 
     public XLPictureInfo GetPictureInfo(Stream imageStream, XLPictureFormat expectedFormat)
-        => throw new NotSupportedException("ASH는 Excel에 그림을 넣지 않습니다.");
+        => throw new NotSupportedException("LSH는 Excel에 그림을 넣지 않습니다.");
 }

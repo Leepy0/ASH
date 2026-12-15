@@ -72,7 +72,7 @@ public static class CatalogPages
 
         sb.Append($"<section class=\"box\"><details style=\"margin:0\"><summary style=\"margin:0\">투자비 CSV 직접 고치기(prices.csv)</summary><form method=\"post\" action=\"/admin/types/prices\"><textarea name=\"csv\" rows=\"6\" style=\"width:100%;max-width:none;font-family:monospace\">{H(pricesCsv)}</textarea><p><button type=\"submit\">투자비 저장</button> <span class=\"muted\">Type,UnitPrice,Currency,Note</span></p></form></details></section>");
         sb.Append(AssetPages.Section(types, assets)).Append("</div>");
-        return Page("ASH 기준 정보", sb.ToString(), nav: "admin");
+        return Page("LSH 기준 정보", sb.ToString(), nav: "admin");
     }
 
     static void ImportPanel(StringBuilder sb, string? paste, PastePreview? pv)

@@ -34,7 +34,7 @@ public sealed class LayerColorCommands
             {
                 InitCommands.Init(doc.Database, tr, out var recolored);
                 tr.Commit();
-                ed.WriteMessage($"\nASH 레이어 색상: 저장했고 현재 도면에서 색을 바꾼 레이어 {recolored}개.");
+                ed.WriteMessage($"\nLSH 레이어 색상: 저장했고 현재 도면에서 색을 바꾼 레이어 {recolored}개.");
                 PaletteStatus.Set($"AGVLAYERCOLOR 완료: 레이어 {recolored}개 색 변경");
             }
         }
