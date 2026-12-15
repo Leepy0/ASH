@@ -35,16 +35,13 @@ public sealed class TrafficCommands
             while (true)
             {
                 var next = AutoNamer.Next("B", names);
-                var first = ed.GetPoint(new PromptPointOptions($"
-block {next} 첫 구석 (Enter 종료)") { AllowNone = true });
+                var first = ed.GetPoint(new PromptPointOptions($"\nblock {next} 첫 구석 (Enter 종료)") { AllowNone = true });
                 if (first.Status != PromptStatus.OK) break;
-                var second = ed.GetCorner(new PromptCornerOptions("
-반대 구석", first.Value));
+                var second = ed.GetCorner(new PromptCornerOptions("\n반대 구석", first.Value));
                 if (second.Status != PromptStatus.OK) break;
                 var a = first.Value; var c = second.Value;
                 var rect = new Rect2(new Point2(System.Math.Min(a.X, c.X), System.Math.Min(a.Y, c.Y)), new Point2(System.Math.Max(a.X, c.X), System.Math.Max(a.Y, c.Y)));
-                if (rect.Max.X - rect.Min.X <= 1e-9 || rect.Max.Y - rect.Min.Y <= 1e-9) { ed.WriteMessage("
-폭이나 높이가 0입니다. 다시 그리세요."); continue; }
+                if (rect.Max.X - rect.Min.X <= 1e-9 || rect.Max.Y - rect.Min.Y <= 1e-9) { ed.WriteMessage("\n폭이나 높이가 0입니다. 다시 그리세요."); continue; }
                 DrawingWriter.AddBlock(db, tr, new LayoutBlock { Name = next, Cap = 1, Rect = rect });
                 tr.TransactionManager.QueueForGraphicsFlush();
                 doc.TransactionManager.FlushGraphics();
@@ -52,13 +49,11 @@ block {next} 첫 구석 (Enter 종료)") { AllowNone = true });
                 made.Add(next);
                 // a vehicle stopping inside would hold the block forever (same warning as block 자동 생성)
                 var stops = BlockGenerator.StopCpsIn(layout, rect);
-                ed.WriteMessage($"
-block {next} 생성 (CAP 1){(stops.Count > 0 ? $". 경고: 안에 정차 CP {string.Join(", ", stops)}, 교착 위험" : "")}.");
+                ed.WriteMessage($"\nblock {next} 생성 (CAP 1){(stops.Count > 0 ? $". 경고: 안에 정차 CP {string.Join(", ", stops)}, 교착 위험" : "")}.");
             }
             if (made.Count > 0)
             {
-                ed.WriteMessage($"
-block {made.Count}개 그림: {string.Join(", ", made)}. 수용 대수는 block 태그의 CAP 속성으로 고칩니다.");
+                ed.WriteMessage($"\nblock {made.Count}개 그림: {string.Join(", ", made)}. 수용 대수는 block 태그의 CAP 속성으로 고칩니다.");
                 PathCommands.FinalStatus = $"AGVBLOCKDRAW: block {made.Count}개";
             }
             return made.Count > 0;
