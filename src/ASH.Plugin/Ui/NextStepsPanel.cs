@@ -35,7 +35,15 @@ internal static class NextStepsPanel
     }
 
     /// <summary>What <see cref="Apply"/> shows: the check's counts and the folder's facts.</summary>
-    internal sealed record Computed(string DwgPath, CoreLayout Layout, NextStepFacts Facts, int Errors, int Warnings);
+    internal sealed class Computed
+    {
+        public Computed(string dwgPath, CoreLayout layout, NextStepFacts facts, int errors, int warnings) { DwgPath = dwgPath; Layout = layout; Facts = facts; Errors = errors; Warnings = warnings; }
+        public string DwgPath { get; }
+        public CoreLayout Layout { get; }
+        public NextStepFacts Facts { get; }
+        public int Errors { get; }
+        public int Warnings { get; }
+    }
 
     /// <summary>The slow half of <see cref="Update"/> (the layout check, the files beside the drawing, maybe on a network share): touches neither ZWCAD
     /// nor the palette, so it runs off the main thread (PathCommands' idle refresh, SaveCheck).</summary>
