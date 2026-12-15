@@ -696,7 +696,22 @@ public sealed class PathCommands
     // Other commands redraw only the arrows of the paths they change: this one deletes and redraws every path and conveyor arrow in the drawing
     // (after edits made with ZWCAD's own tools, e.g. a path stretched by its grips, or arrows left behind).
     [CommandMethod("AGVARROWALL")]
-    public void AgvArrowAll() => Run(Doc, "AGVARROWALL", (db, tr) => FullArrows = true);
+    public void AgvArrowAll() => Run(Doc, "AGVARROWALL", (db, tr) =>
+    {
+        // also redraws paths and conveyors that v0.38.2 ~ 0.38.6 left undrawn (they exist, the 찾기 tab selects them, but the screen shows nothing)
+        int n = 0;
+        foreach (var id in DrawingReader.ModelSpace(db, tr, OpenMode.ForRead))
+            if (tr.GetObject(id, OpenMode.ForRead) is Entity e && !e.IsErased
+                && (Conventions.PathLayers.Any(l => DrawingReader.Eq(e.Layer, l)) || DrawingReader.Eq(e.Layer, Conventions.LayerConv) || DrawingReader.Eq(e.Layer, Conventions.Layer3dConv))
+                && !((LayerTableRecord)tr.GetObject(e.LayerId, OpenMode.ForRead)).IsLocked)
+            {
+                e.UpgradeOpen();
+                e.RecordGraphicsModified(true);
+                n++;
+            }
+        Ed.WriteMessage($"\n경로·컨베이어 {n}개 다시 그림.");
+        return FullArrows = true;
+    });
 
     // ---------- helpers ----------
 
@@ -757,7 +772,13 @@ public sealed class PathCommands
                 // markers only: a locked AGV_PATH_GAP layer or the like must not undo the edit
                 try { if (PathEditCommands.Contains(cmd)) using (PluginLog.Time(cmd + " 끊긴 끝")) gaps = RefreshGapMarkers(doc.Database, tr); }
                 catch (System.Exception ex) { PluginLog.Write("gap markers", ex); }
+                using (PluginLog.Time(cmd + " 화면 반영"))
+                {
+                    DrawingReader.SyncAppended(doc.Database);
+                    tr.TransactionManager.QueueForGraphicsFlush();
+                }
                 tr.Commit();
+                try { doc.TransactionManager.FlushGraphics(); } catch (System.Exception ex) { PluginLog.Write(cmd + " graphics flush", ex); }
                 if (gaps != null) doc.Editor.WriteMessage("\n" + gaps);
                 Ui.PaletteStatus.Set((FinalStatus ?? $"{cmd} 완료") + (gaps != null ? " · " + gaps : ""));
                 FinalStatus = null;

@@ -214,7 +214,19 @@ public static class DrawingReader
     /// <summary>An object appended to model space by ASH (DrawingWriter.Append) joins the shared list, so later scans in the same command see it.</summary>
     internal static void NoteAppended(Database db, ObjectId id)
     {
-        if (_shared is { Ids: { } ids } sh && sh.Db == db) ids.Add(id);
+        if (!(_shared is { } sh) || sh.Db != db) return;
+        sh.Appended++;
+        sh.Ids?.Add(id);
+    }
+
+    /// <summary>Before the command commits: when ASH appended objects, one more filtered selection of model space, as every scan did before the scans were
+    /// shared (v0.38.1). Since v0.38.2 skipped it, paths and arrows a command made existed (찾기 tab, copy/paste of them showed) but were never drawn,
+    /// even after REGEN: ZWCAD's selection brings the transaction's new objects into its display.</summary>
+    internal static void SyncAppended(Database db)
+    {
+        if (!(_shared is { } sh) || sh.Db != db || sh.Appended == 0) return;
+        sh.Appended = 0;
+        if (!_filterOff.Contains(db)) Selected(db, Ash);
     }
 
     static Shared? _shared;
@@ -229,6 +241,7 @@ public static class DrawingReader
     {
         public readonly Database Db;
         public List<ObjectId>? Ids; // null until the first scan: that scan sees what was appended before it
+        public int Appended;
         public Shared? Prev;
         bool _done;
         public Shared(Database db) { Db = db; }
