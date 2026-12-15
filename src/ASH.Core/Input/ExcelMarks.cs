@@ -14,7 +14,11 @@ public sealed record ExcelMark(string Sheet, int Row, int Col, bool Error, strin
 /// start with <see cref="Prefix"/>, which is how the next run finds and clears its own marks (a comment the user wrote is left alone).</summary>
 public static class ExcelMarks
 {
-    public const string Prefix = "ASH 검증";
+    public const string Prefix = "LSH 검증";
+    /// <summary>The prefix marks had before the product was renamed ASH -> LSH: still cleared, so a workbook marked by an older version gets clean.</summary>
+    public const string LegacyPrefix = "ASH 검증";
+    /// <summary>True for a comment this class wrote (current or legacy prefix).</summary>
+    public static bool IsOwn(string text) => text.StartsWith(Prefix, StringComparison.Ordinal) || text.StartsWith(LegacyPrefix, StringComparison.Ordinal);
     public const int ErrorRgb = 0xFF9B9B, WarnRgb = 0xFFD27F;
 
     static readonly Regex Ref = new Regex(@"^(?<sheet>[A-Za-z_]+)!(?<row>\d+)$", RegexOptions.Compiled);
@@ -70,7 +74,7 @@ public static class ExcelMarks
         foreach (var sheet in ExcelTemplate.Sheets.Select(s => s.Sheet).Append("Routes")) // Routes: an older workbook's route sheet
         {
             if (!wb.TryGetWorksheet(sheet, out var ws)) continue;
-            foreach (var cell in ws.CellsUsed(XLCellsUsedOptions.All).Where(c => c.HasComment && c.GetComment().Text.StartsWith(Prefix, StringComparison.Ordinal)).ToList())
+            foreach (var cell in ws.CellsUsed(XLCellsUsedOptions.All).Where(c => c.HasComment && IsOwn(c.GetComment().Text)).ToList())
             {
                 cell.GetComment().Delete();
                 cell.Style.Fill.PatternType = XLFillPatternValues.None;

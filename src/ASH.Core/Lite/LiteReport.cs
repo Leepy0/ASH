@@ -43,7 +43,7 @@ public static class LiteReport
         long estimate = b.Total(r.Level);
         var blobs = b.TopBlobs(t);
 
-        Row("ASH 도면 경량화 보고서 (AGVLITE)");
+        Row("LSH 도면 경량화 보고서 (AGVLITE)");
         Row("항목", "값");
         Row("작성", now.ToString("yyyy-MM-dd HH:mm", C));
         Row("원본 도면", sourcePath);

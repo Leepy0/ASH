@@ -57,7 +57,7 @@ public sealed class FindCommands
         catch (System.Exception ex)
         {
             PluginLog.Write("AGVGOTO failed", ex);
-            ed.WriteMessage("\nASH: " + ex.Message);
+            ed.WriteMessage("\nLSH: " + ex.Message);
         }
     }
 

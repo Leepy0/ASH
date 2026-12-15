@@ -24,7 +24,7 @@ public sealed class CpEditDialog : Form
 
     public CpEditDialog(int count, string? sharedGroup, int? sharedCap, string? sharedType)
     {
-        Text = "ASH CP 편집";
+        Text = "LSH CP 편집";
         Font = Theme.Base;
         ForeColor = Theme.Text;
         BackColor = Theme.Panel;

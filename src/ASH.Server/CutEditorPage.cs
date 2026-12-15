@@ -61,10 +61,10 @@ public static class CutEditorPage
     public static string Render(AnalysisInfo a, IReadOnlyList<JobInfo> all, JobStore js, string? jobId, string? add = null)
     {
         var jobs = all.Where(j => j.AnalysisId == a.Id).OrderBy(j => a.Plans.FindIndex(p => p.Id == j.PlanId)).ThenBy(j => j.Version).ToList();
-        var title = "ASH 영상 만들기 " + a.Name;
+        var title = "LSH 영상 만들기 " + a.Name;
         var crumb = $"<span class=\"crumb\" style=\"margin:0\"><a href=\"/analyses/{H(a.Id)}\">{H(a.Name)}</a> ›</span><h1>영상 만들기</h1>";
         if (jobs.Count == 0)
-            return Page(title, $"<div class=\"head\">{crumb}</div><div class=\"empty\">이 분석에는 아직 보낸 작업이 없어 바탕 도면이 없습니다. ZWCAD의 ASH에서 이 분석으로 \"서버로 보내기\"를 하면 편집할 수 있습니다.</div>", nav: "films");
+            return Page(title, $"<div class=\"head\">{crumb}</div><div class=\"empty\">이 분석에는 아직 보낸 작업이 없어 바탕 도면이 없습니다. ZWCAD의 LSH에서 이 분석으로 \"서버로 보내기\"를 하면 편집할 수 있습니다.</div>", nav: "films");
 
         // default base: the newest selected version, else the newest version
         var baseJob = jobs.FirstOrDefault(j => j.Id == jobId) ?? jobs.Where(j => j.Selected).MaxBy(j => j.CreatedUtc) ?? jobs.MaxBy(j => j.CreatedUtc)!;

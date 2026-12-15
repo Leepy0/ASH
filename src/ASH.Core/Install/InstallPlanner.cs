@@ -20,7 +20,7 @@ public static class InstallPlanner
         "SixLabors.Fonts.dll", "System.Buffers.dll", "System.IO.Packaging.dll", "System.Memory.dll", "System.Numerics.Vectors.dll",
         "System.Runtime.CompilerServices.Unsafe.dll", "XLParser.dll",
     };
-    const string Description = "ASH - AGV Simul Helper";
+    const string Description = "LSH - Logistics Simulation Helper";
 
     /// <param name="reg">
     /// Enumerates language sub-keys for installs whose Language is empty, and checks that a known-language HKCU profile
@@ -40,7 +40,7 @@ public static class InstallPlanner
         foreach (var t in targets.Distinct())
         {
             if (supportedVersion != null && t.Version.Length > 0 && t.Version != supportedVersion)
-                warns.Add(new InstallStep("Warn", t.InstallDir, $"미지원 버전 건너뜀: ZWCAD {t.Version} (ASH는 ZWCAD {supportedVersion}용) {t.InstallDir}"));
+                warns.Add(new InstallStep("Warn", t.InstallDir, $"미지원 버전 건너뜀: ZWCAD {t.Version} (LSH는 ZWCAD {supportedVersion}용) {t.InstallDir}"));
             else list.Add(t);
         }
         string AshDir(ZwcadInstall t) => installDirOverride?.TrimEnd('\\') ?? t.InstallDir.TrimEnd('\\') + @"\ASH";

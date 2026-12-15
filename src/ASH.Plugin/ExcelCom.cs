@@ -149,7 +149,7 @@ internal static class ExcelCom
                     for (int k = (int)sheet.Comments.Count; k >= 1; k--)
                     {
                         dynamic cm = sheet.Comments.Item(k);
-                        if (((string)cm.Text()).StartsWith(ExcelMarks.Prefix, StringComparison.Ordinal)) { cm.Parent.Interior.ColorIndex = -4142; cm.Delete(); } // xlColorIndexNone
+                        if (ExcelMarks.IsOwn((string)cm.Text())) { cm.Parent.Interior.ColorIndex = -4142; cm.Delete(); } // xlColorIndexNone
                     }
                     break;
                 case MarkEdit m:

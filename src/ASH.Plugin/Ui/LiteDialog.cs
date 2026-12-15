@@ -33,7 +33,7 @@ public sealed class LiteDialog : Form
 
     public LiteDialog(string drawing, string output, IReadOnlyList<LiteLevelEstimate> levels, IReadOnlyList<LiteLayerRow> layers, int? level, bool noBlobs)
     {
-        Text = "ASH 경량화 조정";
+        Text = "LSH 경량화 조정";
         Font = Theme.Base;
         ForeColor = Theme.Text;
         BackColor = Theme.Panel;

@@ -35,7 +35,7 @@ public class UpdateFlowTests
         UpdateFlow.StartupMessageAsync(Srv, TimeSpan.FromMilliseconds(ms), key, current, f);
 
     [Fact] public async Task Available() =>
-        Assert.Equal("ASH 0.2.0 사용 가능 — AGVUPDATE로 받기", await Run(Serving(Json("0.2.0", "0.1.0"), null), "0.1.0+abc123"));
+        Assert.Equal("LSH 0.2.0 사용 가능 — AGVUPDATE로 받기", await Run(Serving(Json("0.2.0", "0.1.0"), null), "0.1.0+abc123"));
 
     [Fact] public async Task UpToDate_Says_Nothing() => Assert.Null(await Run(Serving(Json("0.1.0", ""), null), "0.1.0"));
 
@@ -123,9 +123,9 @@ public class UpdateFlowTests
     }
 
     [Theory]
-    [InlineData("0.19.1+abc123", "현재 ASH 0.19.1")]
-    [InlineData("0.20.0-beta.1", "현재 ASH 0.20.0-beta.1")]
-    [InlineData("dev", "현재 ASH dev")] // not SemVer: shown as is, never throws
+    [InlineData("0.19.1+abc123", "현재 LSH 0.19.1")]
+    [InlineData("0.20.0-beta.1", "현재 LSH 0.20.0-beta.1")]
+    [InlineData("dev", "현재 LSH dev")] // not SemVer: shown as is, never throws
     public void Current_Version_Line(string informational, string expected) => Assert.Equal(expected, UpdateMessages.Current(informational));
 
     [Fact] public void Default_Handler_Skips_Proxy_And_Redirects()

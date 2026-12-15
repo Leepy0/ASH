@@ -391,7 +391,7 @@ public class UnitTests
     {
         const string exe = @"C:\Program Files\ASH Server\ASH.Server.exe";
         var a = ServiceCommand.BuildCreateArgs(exe);
-        Assert.Equal(new[] { "create", "ASH.Server", "binPath=", "\"" + exe + "\"", "start=", "auto", "DisplayName=", "ASH Server" }, a);
+        Assert.Equal(new[] { "create", "ASH.Server", "binPath=", "\"" + exe + "\"", "start=", "auto", "DisplayName=", "LSH Server" }, a);
     }
 
     [Theory]

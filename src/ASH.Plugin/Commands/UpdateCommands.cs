@@ -81,7 +81,7 @@ public sealed class UpdateCommands
 
         if (r.Status.State != UpdateState.Available && r.Status.State != UpdateState.BelowMinimum) { Say(ed, r.Status.Message); return; }
 
-        Say(ed, $"ASH {r.Fetched.Manifest.Version} 다운로드 중… (최대 {DownloadTotal.TotalMinutes:0}분)");
+        Say(ed, $"LSH {r.Fetched.Manifest.Version} 다운로드 중… (최대 {DownloadTotal.TotalMinutes:0}분)");
         var dir = Path.Combine(Path.GetTempPath(), "ASH-update");
         string path;
         using var cts = new CancellationTokenSource(DownloadTotal);

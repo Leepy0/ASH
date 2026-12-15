@@ -97,7 +97,7 @@ public static class AnalysisPages
         if (!jobs.Any(j => j.AnalysisId == null))
             sb.Append("<tr><td colspan=\"7\" class=\"muted\">없습니다. ZWCAD에서 보낼 때 분석과 안을 고르면 처음부터 분석에 들어갑니다.</td></tr>");
         sb.Append("</table></div>");
-        return Page("ASH 분석에 넣지 않은 작업", sb.ToString(), nav: "analyses");
+        return Page("LSH 분석에 넣지 않은 작업", sb.ToString(), nav: "analyses");
     }
 
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<(string Name, int Max)>> GroupCache = new();
@@ -264,7 +264,7 @@ public static class AnalysisPages
 
     /// <summary>/analyses: the list and an empty detail.</summary>
     public static string Index(AnalysisListData l) =>
-        Page("ASH 분석", Shell(l, null, "<div class=\"hint\"><div class=\"t2\">분석을 고르세요</div><div class=\"t4\">새 분석은 목록 위 + 버튼</div></div>"), nav: "analyses", fill: true);
+        Page("LSH 분석", Shell(l, null, "<div class=\"hint\"><div class=\"t2\">분석을 고르세요</div><div class=\"t4\">새 분석은 목록 위 + 버튼</div></div>"), nav: "analyses", fill: true);
 
     // ---------------------------------------------------------------- detail
 
@@ -313,7 +313,7 @@ public static class AnalysisPages
             case "films": FilmsTab(sb, d); break;
             default: StatusTab(sb, d); break;
         }
-        return Page("ASH 분석 " + a.Name, Shell(list, a.Id, sb.ToString()), pollScript, "analyses", true);
+        return Page("LSH 분석 " + a.Name, Shell(list, a.Id, sb.ToString()), pollScript, "analyses", true);
     }
 
     // ---------------------------------------------------------------- 결론
@@ -664,12 +664,12 @@ fit();addEventListener('resize',fit);})();</script>";
         {
             sb.Append("<div class=\"msg bad\" role=\"alert\">대기 중이거나 만드는 중인 영상이 있어 지울 수 없습니다. 먼저 취소하세요: ");
             sb.Append(string.Join(", ", active.Select(f => $"<a href=\"/films/{H(f.Id)}\">{H(When(f.CreatedUtc))}</a>"))).Append("</div>");
-            return Page("ASH 분석 삭제", sb.ToString(), nav: "analyses");
+            return Page("LSH 분석 삭제", sb.ToString(), nav: "analyses");
         }
         sb.Append($"<form method=\"post\" action=\"/admin/analyses/{H(a.Id)}/delete\" class=\"box\"><div class=\"field\"><label for=\"name\">분석 이름 입력</label><div>" +
             $"<input type=\"text\" id=\"name\" name=\"name\" required autocomplete=\"off\" maxlength=\"100\"><div class=\"help\">지울 분석의 이름 <b>{H(a.Name)}</b> 을(를) 그대로 입력하세요.</div></div></div>" +
             "<div class=\"actions\"><button class=\"btn danger\">분석 지우기</button><a class=\"btn\" href=\"/analyses/" + H(a.Id) + "\">취소</a></div></form>");
-        return Page("ASH 분석 삭제", sb.ToString(), nav: "analyses");
+        return Page("LSH 분석 삭제", sb.ToString(), nav: "analyses");
     }
 
     // ---------------------------------------------------------------- 영상
@@ -783,7 +783,7 @@ fit();addEventListener('resize',fit);})();</script>";
             $" · 시드 {(r.Seed?.ToString(CultureInfo.InvariantCulture) ?? "첫 버전의 시작 시드")}</p>");
         sb.Append($"<details><summary>촬영 기록 (film.log)</summary><pre>{H(logTail)}</pre><a href=\"/films/{fid}/files/film.log\">film.log 전체</a></details>");
         sb.Append(PlayScript);
-        return Page("ASH 영상 " + f.AnalysisName, sb.ToString(), f.Finished ? null : PollScript("/api/films/" + f.Id, new Dictionary<string, string> { [f.Id] = f.State }), "films");
+        return Page("LSH 영상 " + f.AnalysisName, sb.ToString(), f.Finished ? null : PollScript("/api/films/" + f.Id, new Dictionary<string, string> { [f.Id] = f.State }), "films");
     }
 
     // ---------------------------------------------------------------- 비교

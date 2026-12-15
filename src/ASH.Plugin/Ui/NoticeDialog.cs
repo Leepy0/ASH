@@ -8,7 +8,7 @@ namespace ASH.Plugin.Ui;
 /// <summary>What the user chose in <see cref="NoticeDialog"/>. Closing the window with the X counts as Later.</summary>
 public enum NoticeChoice { Later, Ok, Update }
 
-/// <summary>"ASH 공지": the notices in one scrollable read-only list, a "v0.31.0 · 제목" header and "•" lines per notice (NoticeFeed.Sections).
+/// <summary>"LSH 공지": the notices in one scrollable read-only list, a "v0.31.0 · 제목" header and "•" lines per notice (NoticeFeed.Sections).
 /// Touches no ZWCAD type; the caller marks things seen and starts the update.</summary>
 public sealed class NoticeDialog : Form
 {
@@ -18,7 +18,7 @@ public sealed class NoticeDialog : Form
     /// <param name="viewAll">AGVNOTICE (everything, seen or not): the close button reads "닫기" instead of "나중에".</param>
     public NoticeDialog(IEnumerable<Notice> notices, bool canUpdate, bool viewAll)
     {
-        Text = "ASH 공지";
+        Text = "LSH 공지";
         Font = Theme.Base;
         ForeColor = Theme.Text;
         BackColor = Theme.Panel;

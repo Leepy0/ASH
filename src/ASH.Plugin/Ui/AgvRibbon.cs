@@ -29,7 +29,7 @@ public static class AgvRibbon
         _choices.Clear();
         _paint.Clear();
         _iconColor = Theme.RibbonIcon(ReadColorTheme());
-        var tab = new RibbonTab { Title = "ASH", Id = TabId };
+        var tab = new RibbonTab { Title = "LSH", Id = TabId };
         foreach (var p in RibbonPlan.Build()) tab.Panels.Add(Panel(p));
         ribbon.Tabs.Add(tab);
         if (!_listening)

@@ -73,7 +73,7 @@ static class Program
         Application.SetCompatibleTextRenderingDefault(false);
         if (capture != null) return Capture(capture);
         if (badServer != null) bad.Add(badServer);
-        if (bad.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, bad), "ASH 설치");
+        if (bad.Count > 0) MessageBox.Show(string.Join(Environment.NewLine, bad), "LSH 설치");
         var form = new MainForm(Detect().Concat(manual).Distinct().ToList(), uninstall, server ?? ExistingServerUrl(), args);
         Application.Run(form);
         return form.ExitCode;

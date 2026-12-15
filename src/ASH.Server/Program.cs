@@ -119,7 +119,7 @@ app.MapPost("/api/admin/releases", async (HttpContext ctx, ReleaseStore s, Cance
         var setup = form.Files.GetFile("setup");
         if (manifest == null || setup == null) return Msg(400, "manifest와 setup 파트가 필요합니다.");
         var m = await s.PublishAsync(manifest, form.Files.GetFile("signature"), setup, ctx.Request.Query["force"] == "1", ct);
-        return Msg(200, $"게시됨: ASH {m.Version} ({m.File})" + (s.Key == null ? "\n참고: 서명 없이 받았습니다. PC는 github.com의 같은 버전 ASH.json과 대조한 뒤에만 설치합니다." : ""));
+        return Msg(200, $"게시됨: LSH {m.Version} ({m.File})" + (s.Key == null ? "\n참고: 서명 없이 받았습니다. PC는 github.com의 같은 버전 ASH.json과 대조한 뒤에만 설치합니다." : ""));
     }
     catch (UploadException e) { return Msg(e.Status, e.Message); }
     catch (BadHttpRequestException e) { return Msg(e.StatusCode, e.Message); }

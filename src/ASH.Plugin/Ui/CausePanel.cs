@@ -91,7 +91,7 @@ internal sealed class JobPickDialog : Form
 
     public JobPickDialog(IReadOnlyList<AnalysisSummary> analyses)
     {
-        Text = "ASH 작업 고르기";
+        Text = "LSH 작업 고르기";
         Font = Theme.Base;
         ForeColor = Theme.Text;
         BackColor = Theme.Panel;

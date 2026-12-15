@@ -149,7 +149,7 @@ public sealed class ExportCommands
         }
         catch (System.Exception ex)
         {
-            doc.Editor.WriteMessage("\nASH: " + ex.Message);
+            doc.Editor.WriteMessage("\nLSH: " + ex.Message);
         }
         finally { Ui.NextStepsPanel.Recount(); } // the file may be new even when the window was cancelled
     }

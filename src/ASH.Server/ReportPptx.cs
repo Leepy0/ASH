@@ -188,7 +188,7 @@ internal static class ReportPptx
         public void Footer(string name, int page, int pages)
         {
             Text(M, In(7.1), In(8), In(0.25), T(name, 10, Ter));
-            Text(SW - M - In(3), In(7.1), In(3), In(0.25), T($"{page} / {pages}   ·   ASH", 10, Ter, false, "r"));
+            Text(SW - M - In(3), In(7.1), In(3), In(0.25), T($"{page} / {pages}   ·   LSH", 10, Ter, false, "r"));
             Box(0, SH - 57150, In(1.6), 57150, Blue);
         }
 
@@ -346,7 +346,7 @@ internal static class ReportPptx
         var lines = new List<Para> { T("기준 버전  " + r.Version, 16, White, true), T($"완료 {When(r.Job.FinishedUtc)}   ·   작성 {When(DateTime.UtcNow)}", 13, Tint, before: 6) };
         if (a.Note.Length > 0) lines.Add(T(a.Note, 12, Tint, before: 6));
         s.Text(In(0.8), In(4.75), In(6.6), In(1.4), lines);
-        s.Text(In(0.8), In(6.75), In(3), In(0.35), T("ASH", 14, White, true));
+        s.Text(In(0.8), In(6.75), In(3), In(0.35), T("LSH", 14, White, true));
 
         // the three numbers: 권장 대수, 최대 가동률, then 투자비 (else 자재 품절)
         var ks = r.Kpis.Take(2).Append(r.Kpis.Count > 3 ? r.Kpis[3] : r.Kpis.ElementAtOrDefault(2)).OfType<ReportKpi>().ToList();

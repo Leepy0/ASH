@@ -54,7 +54,7 @@ public sealed class SettingsDialog : Form
     {
         _path = path;
         _url = serverUrl;
-        Text = "ASH 설정";
+        Text = "LSH 설정";
         Font = Theme.Base;
         ForeColor = Theme.Text;
         BackColor = Theme.Panel;

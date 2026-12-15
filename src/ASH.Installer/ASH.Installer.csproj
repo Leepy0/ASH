@@ -6,8 +6,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Prefer32Bit>false</Prefer32Bit>
-    <AssemblyTitle>ASH 설치</AssemblyTitle>
-    <Product>ASH - AGV Simul Helper</Product>
+    <AssemblyTitle>LSH 설치</AssemblyTitle>
+    <Product>LSH - Logistics Simulation Helper</Product>
   </PropertyGroup>
 
   <ItemGroup>
