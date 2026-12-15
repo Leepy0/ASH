@@ -9,7 +9,7 @@
 - `AGVSPLIT` `AGVREVERSE` `AGVFILLET` `AGVOFFSET` `AGVARRAY` `AGVJOIN`으로 경로를 고친다.
 - `AGVCONVERT`로 일반 선·폴리선을 경로로 바꾸고 교차를 나눈다.
 - `AGVCP`로 CP를 놓는다. TYPE은 traffic · load · unload · rtnload · rtnunload · standby · buffer · finish다.
-- `AGVTRAFFIC` `AGVBLOCKAUTO` `AGVBLOCKNUM`으로 block을 만들고 번호를 붙인다.
+- `AGVTRAFFIC` `AGVBLOCKAUTO` `AGVBLOCKNUM`으로 block을 만들고 번호를 붙인다. `AGVBLOCKDRAW`(block 그리기)는 사각형을 그리면 바로 block으로 만든다.
 - `AGVCHECK`로 도면을 검사하고 문제를 표로 보여 준다. `AGVFIND`로 객체를 찾아 이동한다.
 - `AGVEXPORT`로 `agv.asy`와 `traffic.tsv`를 내보낸다.
 - `AGVEXCEL`로 입력 양식(`input.xlsx`)을 도면의 CP로 채워 만들고, 새로 생긴 것만 갱신한다.

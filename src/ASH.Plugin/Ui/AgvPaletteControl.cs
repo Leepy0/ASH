@@ -330,7 +330,7 @@ public sealed class AgvPaletteControl : UserControl
     {
         var all = new List<FoundObject>();
         var loaded = false;
-        var category = Combo(ObjectIndex.Categories.Select(Ko));
+        var category = Combo(ObjectIndex.Categories.Select(Ko), ObjectIndex.StartsSection); // a line where the kind changes: 전체 | 경로 | CP | block | 스테이션
         var text = Field("", _ => { });
         _tip.SetToolTip(text.Box, "이름·정보 검색");
         var count = Theme.Words("", Theme.Note, Theme.Muted);
@@ -517,7 +517,8 @@ public sealed class AgvPaletteControl : UserControl
         return f;
     }
 
-    internal static ComboBox Combo(IEnumerable<string> items)
+    /// <param name="lineAbove">Entries of the open list that get a dividing line above them (a new kind starts there); null = none.</param>
+    internal static ComboBox Combo(IEnumerable<string> items, Func<int, bool>? lineAbove = null)
     {
         var c = new FramedCombo { DropDownStyle = ComboBoxStyle.DropDownList, DrawMode = DrawMode.OwnerDrawFixed, FlatStyle = FlatStyle.Flat, Font = Theme.Body, BackColor = Theme.Panel, ForeColor = Theme.Text };
         c.ItemHeight = Theme.H(32, Theme.Body) - 6; // the box is ItemHeight + its 3 px frame above and below
@@ -530,6 +531,10 @@ public sealed class AgvPaletteControl : UserControl
             using (var b = new SolidBrush(sel ? Theme.Soft : Theme.Panel)) e.Graphics.FillRectangle(b, e.Bounds);
             var r = new Rectangle(e.Bounds.X + Theme.Px(4), e.Bounds.Y, e.Bounds.Width - Theme.Px(4), e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, c.Items[e.Index].ToString(), Theme.Body, r, Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            // only in the open list, not in the closed box's own text
+            if ((e.State & DrawItemState.ComboBoxEdit) == 0 && lineAbove != null && lineAbove(e.Index))
+                using (var pen = new Pen(Theme.Line, Math.Max(1, Theme.Px(1))))
+                    e.Graphics.DrawLine(pen, e.Bounds.X + Theme.Px(4), e.Bounds.Y, e.Bounds.Right - Theme.Px(4), e.Bounds.Y);
         };
         return c;
     }

@@ -80,7 +80,9 @@ public static class CommandTable
         },
 
         new(4, "교통제어 자동 생성", GlyphKind.Traffic, "AGVTRAFFIC", CmdRole.Primary),
-        new(4, "block 생성", GlyphKind.Block, "AGVBLOCKAUTO", CmdRole.Secondary),
+        new(4, "block 자동 생성", GlyphKind.Block, "AGVBLOCKAUTO", CmdRole.Secondary),
+        // two corners -> a tagged block (next B### name, CAP 1) at once, repeated until Enter
+        new(4, "block 그리기", GlyphKind.BlockDraw, "AGVBLOCKDRAW", CmdRole.Secondary),
         new(4, "교통 CP 생성", GlyphKind.TrafficCp, "AGVCPAUTO", CmdRole.Secondary),
         new(4, "block 채번", GlyphKind.BlockNum, "AGVBLOCKNUM", CmdRole.Secondary),
 
