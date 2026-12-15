@@ -28,21 +28,34 @@ public sealed class RibbonEntry(RibbonSlot slot, string text, GlyphKind glyph, C
     public IReadOnlyList<RibbonChoice> Choices { get; } = choices;
 }
 
-public sealed class RibbonPanelPlan(string title, IReadOnlyList<RibbonEntry> entries)
+public sealed class RibbonPanelPlan(string title, IReadOnlyList<RibbonEntry> entries, int tab = 0)
 {
     public string Title { get; } = title;
+    /// <summary>The ribbon tab it goes on: <see cref="RibbonPlan.LayoutTab"/> or <see cref="RibbonPlan.RunTab"/>.</summary>
+    public int Tab { get; } = tab;
     /// <summary>First = the large button; the rest go in columns of three small items, in palette order.</summary>
     public IReadOnlyList<RibbonEntry> Entries { get; } = entries;
 }
 
-/// <summary>The ASH ribbon tab as data, from <see cref="CommandTable"/> (design 2026-11-13 §6). No ZWCAD type: AgvRibbon turns it into ribbon items,
-/// PaletteHost --ribbon prints it and checks it against the palette.</summary>
+/// <summary>The LSH ribbon tabs as data, from <see cref="CommandTable"/> (design 2026-11-13 §6, regrouped 2026-12-15 option A). No ZWCAD type: AgvRibbon turns it into ribbon items,
+/// PaletteHost --ribbon prints it and checks it against the palette. Two tabs like the palette's groups: "LSH 레이아웃" (준비, 경로, CP, 교통제어, 3D) and
+/// "LSH 검증·실행" (검증, 입력, 실행); the LSH panel ends both.</summary>
 public static class RibbonPlan
 {
+    public const int LayoutTab = 0, RunTab = 1;
+    public static readonly string[] TabTitles = { "LSH 레이아웃", "LSH 검증·실행" };
+
+    /// <summary>Panel order: the layout tab's steps, then the run tab's; StepAsh (the LSH panel) is added at the end of each tab.</summary>
+    private static readonly (int Step, int Tab)[] Order =
+    {
+        (1, LayoutTab), (2, LayoutTab), (3, LayoutTab), (4, LayoutTab), (CommandTable.Step3D, LayoutTab), (CommandTable.StepAsh, LayoutTab),
+        (5, RunTab), (6, RunTab), (7, RunTab), (CommandTable.StepAsh, RunTab),
+    };
+
     public static List<RibbonPanelPlan> Build()
     {
         var res = new List<RibbonPanelPlan>();
-        for (int step = 1; step <= CommandTable.StepAsh; step++)
+        foreach (var (step, tab) in Order)
         {
             var items = CommandTable.All.Where(c => c.Step == step).ToList();
             var primary = items.First(c => c.Role == CmdRole.Primary);
@@ -55,7 +68,7 @@ public static class RibbonPlan
                     entries.Add(new RibbonEntry(RibbonSlot.Menu, c.Menu, CommandTable.MenuGlyph(step, c.Menu), null,
                         items.Where(m => m.Role == CmdRole.Menu && m.Menu == c.Menu && m.Checked == null).ToList(), new RibbonChoice[0]));
             }
-            res.Add(new RibbonPanelPlan(step == CommandTable.StepAsh ? "LSH" : step == CommandTable.Step3D ? "3D" : step + " " + CommandTable.StepNames[step - 1], entries));
+            res.Add(new RibbonPanelPlan(step == CommandTable.StepAsh ? "LSH" : CommandTable.StepNames[step - 1], entries, tab));
         }
         return res;
     }
@@ -76,7 +89,7 @@ public static class RibbonPlan
         var sb = new System.Text.StringBuilder();
         foreach (var p in plan)
         {
-            sb.AppendLine("[" + p.Title + "]");
+            sb.AppendLine("[" + TabTitles[p.Tab] + " / " + p.Title + "]");
             foreach (var e in p.Entries)
             {
                 var kind = e.Slot switch { RibbonSlot.Large => "큰", RibbonSlot.Split => "분할", RibbonSlot.Menu => "메뉴", _ => "작은" };

@@ -10,21 +10,30 @@ using System.Windows.Forms;
 
 namespace ASH.Plugin.Ui;
 
-/// <summary>Side palette (design 2026-11-13): header, step strip (1..7 + 3D), the chosen step's body, the list tabs, status line.
-/// Every control is created once here; choosing a step or a list only changes visibility. No ZWCAD type is touched until a click.</summary>
+/// <summary>Side palette (design 2026-11-13, regrouped 2026-12-15 option A): header, group strip (progress chips 1..7 + 준비 / 레이아웃 / 검증·실행),
+/// the chosen group's body, the list tabs, status line. 레이아웃 shows path, CP, traffic and 3D on one screen, so going back and forth needs no click.
+/// Every control is created once here; choosing a group or a list only changes visibility. No ZWCAD type is touched until a click.</summary>
 public sealed class AgvPaletteControl : UserControl
 {
     private readonly ToolTip _tip = new ToolTip();
-    private readonly StepStrip _strip;
+    private readonly GroupStrip _strip;
     private readonly Panel _body;
-    private readonly Rows[] _pages = new Rows[CommandTable.Step3D];
-    private readonly Label[] _summaries = new Label[CommandTable.Step3D];
-    private readonly FlatButton[] _todos = new FlatButton[CommandTable.Step3D];
+    private readonly Rows[] _pages = new Rows[WorkGroups.Names.Length];
+    private readonly FlatButton[] _next = new FlatButton[WorkGroups.Names.Length];
+    private readonly Dictionary<int, SectionHeader> _headers = new Dictionary<int, SectionHeader>();
+    private readonly List<Control> _fold3d = new List<Control>();
     private readonly ListArea _lists;
     private readonly StatusLine _status;
     private IReadOnlyList<StepStatus> _steps = new StepStatus[0];
     private int _problemRows;
-    private int _step = 1;
+    private int _group = WorkGroups.Layout;
+
+    /// <summary>Short words of the tool cells (icon above words) in the 레이아웃 group; the tip keeps the full name.</summary>
+    private static readonly Dictionary<string, string> ToolWords = new Dictionary<string, string>
+    {
+        ["AGVPATH"] = "그리기", ["AGVTIDY"] = "정리", ["AGVREVERSE"] = "반전", ["AGVOFFSET"] = "복제", ["AGVFLOW"] = "흐름",
+        ["AGVTRAFFIC"] = "자동 생성", ["AGVBLOCKAUTO"] = "block 생성", ["AGVBLOCKDRAW"] = "block 그리기", ["AGVCPAUTO"] = "교통 CP", ["AGVBLOCKNUM"] = "block 채번",
+    };
 
     public AgvPaletteControl()
     {
@@ -34,12 +43,12 @@ public sealed class AgvPaletteControl : UserControl
         ForeColor = Theme.Text;
         MinimumSize = new Size(260, 0);
 
-        _strip = new StepStrip { Dock = DockStyle.Top };
-        _strip.Picked += n => { ShowStep(n); if (n == 5) NextStepsPanel.Recount(); }; // §3: opening the check step counts again
-        _strip.NamesChanged += () => ShowSummary();
+        _strip = new GroupStrip { Dock = DockStyle.Top };
+        _strip.GroupPicked += g => ShowGroup(g);
+        _strip.StepPicked += n => ShowStep(n);
         _body = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bg };
         _body.Layout += (o, e) => { foreach (var p in _pages) if (p.Width != _body.ClientSize.Width) p.Width = _body.ClientSize.Width; };
-        for (int n = 1; n <= CommandTable.Step3D; n++) _pages[n - 1] = Page(n);
+        for (int g = 0; g < _pages.Length; g++) _pages[g] = Page(g);
         _body.Controls.AddRange(_pages);
 
         _lists = new ListArea { Dock = DockStyle.Bottom };
@@ -73,21 +82,34 @@ public sealed class AgvPaletteControl : UserControl
             _steps = steps;
             file.Text = name;
             _strip.SetStates(steps);
-            ShowSummary();
+            ShowStates();
         });
-        ShowStep(1);
+        ShowGroup(WorkGroups.Layout);
     }
 
-    /// <summary>Shows step <paramref name="step"/> (1..7, 8 = 3D). Also what PaletteHost calls for its pictures.</summary>
-    public void ShowStep(int step)
+    /// <summary>Every command word the palette shows on a button or a menu (PaletteHost checks them against the ribbon).</summary>
+    public IReadOnlyList<string> ShownTexts { get; private set; } = new List<string>();
+    private readonly List<string> _shown = new List<string>();
+
+    /// <summary>Shows group <paramref name="group"/> (WorkGroups.Prep / Layout / Run) from its top.</summary>
+    public void ShowGroup(int group)
     {
-        _step = Math.Max(1, Math.Min(CommandTable.Step3D, step));
-        _strip.Current = _step;
+        _group = Math.Max(0, Math.Min(_pages.Length - 1, group));
+        _strip.Current = _group;
         _body.SuspendLayout();
-        for (int i = 0; i < _pages.Length; i++) _pages[i].Visible = i == _step - 1;
+        for (int i = 0; i < _pages.Length; i++) _pages[i].Visible = i == _group;
         _body.ResumeLayout();
         _body.AutoScrollPosition = Point.Empty;
-        ShowSummary();
+        ShowStates();
+        if (_group == WorkGroups.Run) NextStepsPanel.Recount(); // §3: opening the check step counts again
+    }
+
+    /// <summary>Shows the group of step <paramref name="step"/> (1..7, 8 = 3D) and scrolls its section into view (3D unfolds). Also what PaletteHost calls for its pictures.</summary>
+    public void ShowStep(int step)
+    {
+        ShowGroup(WorkGroups.Of(step));
+        if (step == CommandTable.Step3D) Fold3d(true);
+        if (_headers.TryGetValue(step, out var h) && h.Visible) _body.ScrollControlIntoView(h);
     }
 
     /// <summary>Opens list tab <paramref name="index"/> (0 문제 .. 4 원인); -1 folds the lists. fill = ask the drawing for the list as a click on the tab does
@@ -103,29 +125,27 @@ public sealed class AgvPaletteControl : UserControl
         if (InvokeRequired) BeginInvoke(a); else a();
     }
 
-    // summary line and "남은 일" line of the shown step; the step's name goes in front when the strip has no room for the names
-    private void ShowSummary()
+    // each section's mark and summary, and the shown group's blue "남은 일" button (the first thing left that a click can do)
+    private void ShowStates()
     {
-        int i = _step - 1;
-        var st = i < _steps.Count ? _steps[i] : null;
-        var name = _strip.NamesShown ? "" : (_step == CommandTable.Step3D ? "" : _step + " ") + CommandTable.StepNames[i];
-        var text = st?.Summary ?? "";
-        var left = st?.Left ?? new NextStep[0];
-        // a summary that only repeats the one thing left is said once, by the clickable line
-        if (left.Count == 1 && left[0].Text == text) text = "";
-        _summaries[i].Text = name.Length > 0 && text.Length > 0 ? name + " · " + text : name + text;
-        _summaries[i].Visible = _summaries[i].Text.Length > 0;
-        var todo = _todos[i];
-        todo.Visible = left.Count > 0;
-        if (left.Count > 0)
+        foreach (var kv in _headers)
         {
-            todo.Text = left[0].Text + (left.Count > 1 ? $" 외 {left.Count - 1}" : "");
-            todo.Tag = left[0].Command;
-            _tip.SetToolTip(todo, string.Join("\n", left.Select(x => x.Text)));
+            var st = _steps.FirstOrDefault(s => s.Step == kv.Key);
+            kv.Value.SetState(st);
+            if (st != null && st.Left.Count > 0) _tip.SetToolTip(kv.Value, string.Join("\n", st.Left.Select(x => x.Text)));
         }
-        _pages[i].PerformLayout();
+        var next = _next[_group];
+        var first = WorkGroups.FirstLeft(_steps, _group);
+        next.Visible = first != null;
+        if (first is { } f)
+        {
+            int more = WorkGroups.LeftCount(_steps, _group) - 1;
+            next.Text = "남은 일 · " + f.Item.Text + (more > 0 ? $" 외 {more}" : "");
+            next.Tag = f;
+            _tip.SetToolTip(next, string.Join("\n", WorkGroups.Steps[_group].SelectMany(n => _steps.Where(s => s.Step == n).SelectMany(s => s.Left)).Select(x => x.Text)));
+        }
+        _pages[_group].PerformLayout();
     }
-
     // ---- header ----
 
     private Control Header(out Label file)
@@ -176,38 +196,94 @@ public sealed class AgvPaletteControl : UserControl
         return b;
     }
 
-    // ---- step pages ----
+    // ---- group pages ----
 
-    private Rows Page(int step)
+    private Rows Page(int group)
     {
         var page = new Rows { Visible = false };
-        var summary = Theme.Words("", Theme.Body, Theme.Muted);
-        var todo = Theme.TodoRow();
-        // a table command runs as its button does (설정 opens the window directly); QSAVE and the like are sent
-        todo.Click += (o, e) => { if (todo.Tag is string c && c.Length > 0) _ = CommandTable.All.FirstOrDefault(x => x.Cmd == c)?.Execute() ?? AgvPalette.Send(c); };
-        _summaries[step - 1] = summary;
-        _todos[step - 1] = todo;
-        page.Add(Theme.Px(8), summary);
-        page.Add(Theme.Px(8), todo);
+        // the one blue button of the screen: what is left first in this group; a click runs it, or shows its section when it has no command
+        var next = Theme.Primary("", GlyphKind.Check);
+        next.Visible = false;
+        next.Click += (o, e) =>
+        {
+            if (next.Tag is not ValueTuple<int, NextStep> t) return;
+            var c = t.Item2.Command;
+            if (c.Length > 0) _ = CommandTable.All.FirstOrDefault(x => x.Cmd == c)?.Execute() ?? AgvPalette.Send(c); // a table command runs as its button does (설정 opens the window)
+            else if (_headers.TryGetValue(t.Item1, out var h)) _body.ScrollControlIntoView(h);
+        };
+        _next[group] = next;
+        page.Add(Theme.Px(4), next);
+        foreach (var step in WorkGroups.Steps[group]) Section(page, step);
+        ShownTexts = _shown;
+        return page;
+    }
+
+    private void Section(Rows page, int step)
+    {
+        bool is3d = step == CommandTable.Step3D;
+        var header = new SectionHeader(CommandTable.StepNames[step - 1], is3d);
+        _headers[step] = header;
+        page.Add(Theme.Px(4), header);
+        int from = page.Controls.Count;
 
         var items = CommandTable.All.Where(c => c.Step == step).ToList();
         var primary = items.First(c => c.Role == CmdRole.Primary);
-        if (step == 3) CpInputs(page);
-        if (step == CommandTable.Step3D) Inputs3d(page);
-        page.Add(Theme.Px(8), Button(primary, Theme.Primary(primary.Text, primary.Glyph)));
+        var secondary = items.Where(c => c.Role == CmdRole.Secondary).ToList();
+        var menus = items.Where(c => c.Role == CmdRole.Menu).Select(c => c.Menu).Distinct().Select(m => MenuButton(step, m, items.Where(c => c.Menu == m))).ToList();
 
-        var cells = new List<Control>();
-        foreach (var c in items.Where(c => c.Role == CmdRole.Secondary)) cells.Add(Button(c, Theme.Normal(c.Text, c.Glyph)));
-        foreach (var menu in items.Where(c => c.Role == CmdRole.Menu).Select(c => c.Menu).Distinct())
-            cells.Add(MenuButton(step, menu, items.Where(c => c.Menu == menu)));
-        for (int i = 0; i < cells.Count; i += 2) page.Add(Theme.Px(8), cells[i], i + 1 < cells.Count ? cells[i + 1] : null); // an odd last button keeps half the width
-        return page;
+        if (step == 2 || step == 4)
+        {
+            // path and traffic: every button as a tool cell (icon above short words), five in one row
+            var tools = new[] { primary }.Concat(secondary).Select(c => (Control)Button(c, Theme.Tool(ToolWords.TryGetValue(c.Cmd, out var w) ? w : c.Text, c.Glyph))).ToList();
+            for (int i = 0; i < tools.Count; i += 5)
+            {
+                var row = new Control?[5]; // a short last row keeps the cell width of a full one
+                for (int k = 0; k < 5 && i + k < tools.Count; k++) row[k] = tools[i + k];
+                page.Add(Theme.Px(8), row);
+            }
+            Pairs(page, menus.Cast<Control>().ToList());
+        }
+        else if (step == 3)
+        {
+            // CP: a type cell places a CP of that type at once (the ribbon's CP 배치 does the same with the chosen type)
+            _shown.Add(primary.Text);
+            CpInputs(page);
+            Pairs(page, secondary.Select(c => (Control)Button(c, Theme.Normal(c.Text, c.Glyph))).Concat(menus).ToList());
+        }
+        else
+        {
+            if (is3d) Inputs3d(page);
+            Pairs(page, new[] { primary }.Concat(secondary).Select(c => (Control)Button(c, Theme.Normal(c.Text, c.Glyph))).Concat(menus).ToList());
+        }
+
+        if (is3d)
+        {
+            // 3D is folded until its header is clicked: it is used less than path, CP and traffic
+            for (int i = from; i < page.Controls.Count; i++) _fold3d.Add(page.Controls[i]);
+            header.Click += (o, e) => Fold3d(!header.Open);
+            Fold3d(false);
+        }
+    }
+
+    private void Fold3d(bool open)
+    {
+        if (!_headers.TryGetValue(CommandTable.Step3D, out var h)) return;
+        h.Open = open;
+        foreach (var c in _fold3d) c.Visible = open;
+        _pages[WorkGroups.Layout]?.PerformLayout(); // null while the page is still being made
+    }
+
+    // two buttons a row; an odd last one keeps half the width
+    private static void Pairs(Rows page, List<Control> cells)
+    {
+        for (int i = 0; i < cells.Count; i += 2) page.Add(i + 2 < cells.Count ? Theme.Px(8) : Theme.Px(12), cells[i], i + 1 < cells.Count ? cells[i + 1] : null);
     }
 
     private FlatButton Button(CmdItem c, FlatButton b)
     {
         _tip.SetToolTip(b, c.Tip);
         b.Click += (o, e) => c.Execute();
+        _shown.Add(c.Text);
         return b;
     }
 
@@ -227,10 +303,10 @@ public sealed class AgvPaletteControl : UserControl
         menu.Opening += (o, e) => { foreach (var (mi, on) in checks) mi.Checked = on(); };
         var b = Theme.MenuButton(name, CommandTable.MenuGlyph(step, name), menu);
         _tip.SetToolTip(b, name);
+        _shown.Add(name);
         return b;
     }
-
-    // 3 CP: GROUP, prefix and CAP, then one cell per type (CpTypes.PaletteOrder); the blue button places a CP of the chosen type
+    // 3 CP: GROUP, prefix and CAP, then one cell per type (CpTypes.PaletteOrder); a click on a cell places a CP of that type
     private void CpInputs(Rows page)
     {
         var s = CpSettings.Current;
@@ -621,69 +697,126 @@ public sealed class AgvPaletteControl : UserControl
         }
     }
 
-    // ---- step strip ----
+    // ---- section header ----
 
-    private sealed class StepStrip : Control
+    /// <summary>A section's name (13 bold) and its state: ✓ summary (green), the first thing left (muted), ! for a problem (red). 3D: a fold chevron.</summary>
+    private sealed class SectionHeader : Control
     {
-        private readonly StepState?[] _states = new StepState?[CommandTable.Step3D];
-        private int _current = 1;
+        private readonly string _name;
+        private readonly bool _foldable;
+        private bool _open = true;
+        private string _state = "";
+        private Color _fore = Theme.Muted;
 
-        public event Action<int>? Picked;
-        public event Action? NamesChanged;
-        public bool NamesShown { get; private set; } = true;
+        public SectionHeader(string name, bool foldable)
+        {
+            _name = name;
+            _foldable = foldable;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            Height = Theme.H(28, Theme.Strong);
+            if (foldable) Cursor = Cursors.Hand;
+            AccessibleRole = foldable ? AccessibleRole.OutlineButton : AccessibleRole.StaticText;
+            AccessibleName = name;
+        }
 
-        public StepStrip()
+        public bool Open { get => _open; set { _open = value; Invalidate(); } }
+
+        public void SetState(StepStatus? st)
+        {
+            if (st == null) { _state = ""; _fore = Theme.Muted; }
+            else if (st.State == StepState.Problem) { _state = "! " + (st.Left.Count > 0 ? st.Left[0].Text : st.Summary); _fore = Theme.Error; }
+            else if (st.State == StepState.Done) { _state = "✓ " + st.Summary; _fore = Theme.Ok; }
+            else { _state = st.Left.Count > 0 ? st.Left[0].Text + (st.Left.Count > 1 ? $" 외 {st.Left.Count - 1}" : "") : st.Summary; _fore = Theme.Muted; }
+            AccessibleDescription = _state;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? Theme.Bg);
+            using (var p = new Pen(Theme.Line)) g.DrawLine(p, 0, 0, Width, 0);
+            var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+            int x = 0;
+            if (_foldable)
+            {
+                int cw = Theme.Px(16);
+                Theme.Chevron(g, new Rectangle(0, 0, cw, Height), _open);
+                x += cw + Theme.Px(4);
+            }
+            var nw = TextRenderer.MeasureText(g, _name, Theme.Strong, Size.Empty, TextFormatFlags.NoPadding).Width;
+            TextRenderer.DrawText(g, _name, Theme.Strong, new Rectangle(x, 0, nw + 1, Height), Theme.Text, flags);
+            x += nw + Theme.Px(8);
+            var text = _foldable && !_open && _state.Length == 0 ? "펼치기" : _state;
+            TextRenderer.DrawText(g, text, Theme.Note, new Rectangle(x, 0, Math.Max(0, Width - x), Height), _fore, flags | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    // ---- group strip ----
+
+    /// <summary>Top: one small chip per work step (1 준비 .. 7 실행, ✓ done, ! problem; a click shows that step's section).
+    /// Below: the three group tabs 준비 / 레이아웃 / 검증·실행, the shown one bold and underlined.</summary>
+    private sealed class GroupStrip : Control
+    {
+        private readonly StepState?[] _states = new StepState?[7];
+        private int _current = WorkGroups.Layout;
+
+        public event Action<int>? GroupPicked;
+        public event Action<int>? StepPicked;
+
+        public GroupStrip()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
             BackColor = Theme.Panel;
             Cursor = Cursors.Hand;
-            Height = StripHeight(true);
+            Height = ChipTop + ChipH + Theme.Px(6) + TabH + Theme.Px(8);
             AccessibleRole = AccessibleRole.PageTabList;
-            AccessibleName = "작업 단계";
+            AccessibleName = "작업 묶음";
         }
 
-        public int Current { get => _current; set { _current = value; Slots(); Invalidate(); } }
+        private static int ChipTop => Theme.Px(6);
+        private static int ChipH => Theme.H(20, Theme.Note) - Theme.Px(4);
+        private static int TabH => Theme.H(32, Theme.Body);
+        private int TabTop => ChipTop + ChipH + Theme.Px(6);
 
-        private static int StripHeight(bool names) => Theme.Px(8) + Theme.Px(24) + (names ? Theme.Px(4) + TextRenderer.MeasureText("가", Theme.Body).Height : 0) + Theme.Px(8);
+        public int Current { get => _current; set { _current = value; Invalidate(); } }
 
         public void SetStates(IReadOnlyList<StepStatus> steps)
         {
-            Array.Clear(_states, 0, _states.Length); // an empty list (another drawing, not counted yet) leaves every circle plain
-            foreach (var s in steps) _states[s.Step - 1] = s.State;
+            Array.Clear(_states, 0, _states.Length); // an empty list (another drawing, not counted yet) leaves every chip plain
+            foreach (var s in steps) if (s.Step >= 1 && s.Step <= 7) _states[s.Step - 1] = s.State;
             Invalidate();
         }
 
-        // names go under the circles when they fit with a 4 px gap, the strip's side margin giving 8 down to 4 for them
-        private int[] Widths(out bool names, out int side)
-        {
-            int d = Theme.Px(24);
-            var w = CommandTable.StepNames.Select((n, i) => Math.Max(d, TextRenderer.MeasureText(n, i + 1 == _current ? Theme.BodyBold : Theme.Body, Size.Empty, TextFormatFlags.NoPadding).Width)).ToArray();
-            int need = w.Sum() + Theme.Px(4) * (w.Length - 1);
-            side = need <= Width - 2 * Theme.Px(8) ? Theme.Px(8) : Theme.Px(4);
-            names = need <= Width - 2 * side;
-            if (!names) side = Theme.Px(8);
-            return names ? w : w.Select(_ => d).ToArray();
-        }
+        private static string ChipText(int i, StepState? st) =>
+            (st == StepState.Done ? "✓" : st == StepState.Problem ? "!" : "") + (CommandTable.StepNames[i] == "교통제어" ? "교통" : CommandTable.StepNames[i]);
 
-        // slot rectangles: fixed widths, the free space shared between them
-        private Rectangle[] Slots()
+        // chips share the width; their words shrink to the step number when the palette is narrow
+        private static readonly Font NoteBold = new Font(Theme.Note, FontStyle.Bold);
+
+        private Rectangle[] Chips(out bool words)
         {
-            var w = Widths(out var names, out var side);
-            if (names != NamesShown) { NamesShown = names; Height = StripHeight(names); NamesChanged?.Invoke(); }
-            int x = side, gap = (Width - 2 * side - w.Sum()) / (w.Length - 1);
-            var r = new Rectangle[w.Length];
-            for (int i = 0; i < w.Length; i++) { r[i] = new Rectangle(x, 0, w[i], Height); x += w[i] + gap; }
+            int side = Theme.Px(8), gap = Theme.Px(3), n = 7;
+            var w = Enumerable.Range(0, n).Select(i => TextRenderer.MeasureText(ChipText(i, _states[i]), Theme.Note, Size.Empty, TextFormatFlags.NoPadding).Width + Theme.Px(10)).ToArray();
+            words = w.Max() * n + gap * (n - 1) <= Width - 2 * side; // equal widths: the longest decides
+            int each = (Width - 2 * side - gap * (n - 1)) / n;
+            var r = new Rectangle[n];
+            int x = side;
+            for (int i = 0; i < n; i++) { r[i] = new Rectangle(x, ChipTop, each, ChipH); x += each + gap; }
             return r;
         }
-
-        protected override void OnResize(EventArgs e) { base.OnResize(e); Slots(); }
 
         protected override void OnMouseClick(MouseEventArgs e)
         {
             base.OnMouseClick(e);
-            var slots = Slots();
-            for (int i = 0; i < slots.Length; i++)
-                if (Rectangle.Inflate(slots[i], Theme.Px(2), 0).Contains(e.Location)) { Picked?.Invoke(i + 1); return; }
+            var chips = Chips(out _);
+            for (int i = 0; i < chips.Length; i++) if (Rectangle.Inflate(chips[i], Theme.Px(1), Theme.Px(2)).Contains(e.Location)) { StepPicked?.Invoke(i + 1); return; }
+            if (e.Y >= TabTop - Theme.Px(2))
+            {
+                int side = Theme.Px(8), w = Width - 2 * side;
+                int g = Math.Max(0, Math.Min(WorkGroups.Names.Length - 1, (e.X - side) * WorkGroups.Names.Length / Math.Max(1, w)));
+                GroupPicked?.Invoke(g);
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -691,35 +824,48 @@ public sealed class AgvPaletteControl : UserControl
             var g = e.Graphics;
             g.Clear(Theme.Panel);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            var slots = Slots();
-            int d = Theme.Px(24), top = Theme.Px(8);
-            for (int i = 0; i < slots.Length; i++)
+            var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+            var chips = Chips(out var words);
+            for (int i = 0; i < chips.Length; i++)
             {
-                int n = i + 1;
-                bool is3d = n == CommandTable.Step3D, cur = n == _current;
-                var st = is3d ? null : _states[i];
-                var c = new Rectangle(slots[i].X + (slots[i].Width - d) / 2, top, d, d);
-                Color fill = Theme.Panel, line = Theme.Line, fore = Theme.Muted;
-                string mark = is3d ? "3D" : n.ToString(CultureInfo.InvariantCulture);
-                Font font = Theme.Note;
-                if (st == StepState.Done && !cur) { fill = Theme.OkBg; line = Theme.OkBg; fore = Theme.Ok; mark = "✓"; font = Theme.Symbol; }
-                if (st == StepState.Problem) { fill = Theme.ErrorBg; line = cur ? Theme.Text : Theme.ErrorBg; fore = Theme.Error; mark = "!"; font = Theme.BodyBold; }
-                if (cur) { line = Theme.Text; if (st != StepState.Problem) fore = Theme.Text; if (font == Theme.Note) font = Theme.BodyBold; }
-                using (var b = new SolidBrush(fill)) g.FillEllipse(b, c);
-                using (var p = new Pen(line, cur ? Theme.Px(2) : 1) { DashStyle = is3d ? DashStyle.Dash : DashStyle.Solid })
-                    g.DrawEllipse(p, Rectangle.Inflate(c, cur ? -Theme.Px(1) : 0, cur ? -Theme.Px(1) : 0));
-                TextRenderer.DrawText(g, mark, font, c, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                if (NamesShown)
+                var st = _states[i];
+                Color back = st == StepState.Done ? Theme.OkBg : st == StepState.Problem ? Theme.ErrorBg : Theme.Soft;
+                Color fore = st == StepState.Done ? Theme.Ok : st == StepState.Problem ? Theme.Error : Theme.Muted;
+                bool inGroup = WorkGroups.Of(i + 1) == _current;
+                using (var path = Theme.Round(chips[i], chips[i].Height / 2))
                 {
-                    var nr = new Rectangle(slots[i].X - Theme.Px(2), c.Bottom + Theme.Px(4), slots[i].Width + Theme.Px(4), Height - c.Bottom - Theme.Px(4));
-                    TextRenderer.DrawText(g, CommandTable.StepNames[i], cur ? Theme.BodyBold : Theme.Body, nr, cur ? Theme.Text : Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
+                    using (var b = new SolidBrush(back)) g.FillPath(b, path);
+                    if (inGroup) using (var p = new Pen(Theme.Text)) g.DrawPath(p, path);
                 }
+                var text = words ? ChipText(i, st) : (i + 1).ToString(CultureInfo.InvariantCulture) + (st == StepState.Done ? "✓" : st == StepState.Problem ? "!" : "");
+                TextRenderer.DrawText(g, text, inGroup ? NoteBold : Theme.Note, chips[i], fore, flags | TextFormatFlags.EndEllipsis);
+            }
+
+            // the group tabs: one framed row split in three
+            int side = Theme.Px(8), top = TabTop, w = Width - 2 * side;
+            var frame = new Rectangle(side, top, w - 1, TabH - 1);
+            using (var path = Theme.Round(frame, Theme.Corner))
+            {
+                using (var b = new SolidBrush(Theme.Panel)) g.FillPath(b, path);
+                using (var p = new Pen(Theme.Line)) g.DrawPath(p, path);
+            }
+            for (int k = 0; k < WorkGroups.Names.Length; k++)
+            {
+                int x0 = side + k * w / WorkGroups.Names.Length, x1 = side + (k + 1) * w / WorkGroups.Names.Length;
+                var r = new Rectangle(x0, top, x1 - x0, TabH);
+                bool on = k == _current;
+                if (on)
+                {
+                    using (var b = new SolidBrush(Theme.Soft)) g.FillRectangle(b, Rectangle.Inflate(r, -1, -1));
+                    using (var b = new SolidBrush(Theme.Text)) g.FillRectangle(b, x0 + 1, top + TabH - Theme.Px(3) - 1, x1 - x0 - 2, Theme.Px(3));
+                }
+                if (k > 0) using (var p = new Pen(Theme.Line)) g.DrawLine(p, x0, top + 1, x0, top + TabH - 2);
+                TextRenderer.DrawText(g, WorkGroups.Names[k], on ? Theme.BodyBold : Theme.Body, r, on ? Theme.Text : Theme.Muted, flags);
             }
             using var lp = new Pen(Theme.Line);
             g.DrawLine(lp, 0, Height - 1, Width, Height - 1);
         }
     }
-
     // ---- list tabs ----
 
     private sealed class ListArea : Panel

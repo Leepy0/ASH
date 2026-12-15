@@ -108,16 +108,15 @@ static class Program
         var plan = ASH.Plugin.Ui.RibbonPlan.Build();
         var lines = new System.Collections.Generic.List<string> { ASH.Plugin.Ui.RibbonPlan.Describe(plan) };
         var palette = new ASH.Plugin.Ui.AgvPaletteControl();
-        var body = palette.Controls.OfType<Panel>().First(p => p.AutoScroll);
-        var kinds = ASH.Core.Traffic.CpTypes.PaletteOrder.Select(ASH.Core.Traffic.CpTypes.Korean).ToList();
+        // option A (2026-12-15): the palette shows its groups' sections, the ribbon the same steps as panels; every ribbon button but the LSH panel's is on the palette too
         bool same = true;
-        for (int step = 1; step <= ASH.Plugin.Ui.CommandTable.Step3D; step++)
+        foreach (var p in plan.Where(p => p.Title != "LSH"))
         {
-            var shown = body.Controls[step - 1].Controls.OfType<ASH.Plugin.Ui.FlatButton>().Select(b => b.Text).Where(t => t.Length > 0 && !kinds.Contains(t)).ToList();
-            var ribbon = plan[step - 1].Entries.Select(e => e.Text).ToList();
-            bool ok = shown.SequenceEqual(ribbon);
+            var ribbon = p.Entries.Select(e => e.Text).ToList();
+            var missing = ribbon.Except(palette.ShownTexts).ToList();
+            bool ok = missing.Count == 0;
             same &= ok;
-            lines.Add($"{(ok ? "같음" : "다름")} {plan[step - 1].Title}: 팔레트 [{string.Join(", ", shown)}] / 리본 [{string.Join(", ", ribbon)}]");
+            lines.Add($"{(ok ? "같음" : "다름")} {p.Title}: 리본 [{string.Join(", ", ribbon)}] / 팔레트에 없음 [{string.Join(", ", missing)}]");
         }
 
         // the ribbon icon colour: dark and light differ, and unreadable/missing COLORTHEME falls back to dark
