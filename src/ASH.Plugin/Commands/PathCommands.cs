@@ -113,7 +113,7 @@ public sealed class PathCommands
             }
             AutoConnect(d, tr, ed, made);
             return made.Count > 0;
-        });
+        }, nameUntagged: false); // the just-drawn PLINE may sit on a path layer (the current layer): it becomes pieces below, not a named path
     }
 
     // ---------- AGVCONVERT: lines/polylines drawn with ordinary tools -> one-way paths, then split at every crossing ----------
@@ -156,7 +156,9 @@ public sealed class PathCommands
         }
         ed.WriteMessage("\n" + PathConvert.Summary(sources.Count, made.Count, skipped));
         if (made.Count == 0) return (0, new List<string>());
-        DrawingWriter.ReplacePaths(db, tr, sources, made);
+        var added = DrawingWriter.ReplacePaths(db, tr, sources, made);
+        // the "lines vanish" report: whether the new paths are there, and where
+        PluginLog.Write($"변환: 원본 {sources.Count}개 지움, 경로 {added.Count}개 추가 ({string.Join(", ", made.Take(3).Select(p => p.Id + " " + p.Start.X.ToString("0.###", CultureInfo.InvariantCulture) + "," + p.Start.Y.ToString("0.###", CultureInfo.InvariantCulture)))}{(made.Count > 3 ? " …" : "")})");
         return (sources.Count, made.Select(p => p.Id).ToList());
     }
 
@@ -694,7 +696,22 @@ public sealed class PathCommands
     // Other commands redraw only the arrows of the paths they change: this one deletes and redraws every path and conveyor arrow in the drawing
     // (after edits made with ZWCAD's own tools, e.g. a path stretched by its grips, or arrows left behind).
     [CommandMethod("AGVARROWALL")]
-    public void AgvArrowAll() => Run(Doc, "AGVARROWALL", (db, tr) => FullArrows = true);
+    public void AgvArrowAll() => Run(Doc, "AGVARROWALL", (db, tr) =>
+    {
+        // also redraws paths and conveyors that v0.38.2 ~ 0.38.6 left undrawn (they exist, the 찾기 tab selects them, but the screen shows nothing)
+        int n = 0;
+        foreach (var id in DrawingReader.ModelSpace(db, tr, OpenMode.ForRead))
+            if (tr.GetObject(id, OpenMode.ForRead) is Entity e && !e.IsErased
+                && (Conventions.PathLayers.Any(l => DrawingReader.Eq(e.Layer, l)) || DrawingReader.Eq(e.Layer, Conventions.LayerConv) || DrawingReader.Eq(e.Layer, Conventions.Layer3dConv))
+                && !((LayerTableRecord)tr.GetObject(e.LayerId, OpenMode.ForRead)).IsLocked)
+            {
+                e.UpgradeOpen();
+                e.RecordGraphicsModified(true);
+                n++;
+            }
+        Ed.WriteMessage($"\n경로·컨베이어 {n}개 다시 그림.");
+        return FullArrows = true;
+    });
 
     // ---------- helpers ----------
 
@@ -713,7 +730,7 @@ public sealed class PathCommands
     /// <summary>A body sets it to delete and redraw every arrow in the drawing (also arrows left behind by edits made with ZWCAD's own tools).</summary>
     internal static bool FullArrows;
 
-    internal static void Run(Document doc, string cmd, Func<Database, Transaction, bool> body, bool refreshArrows = true, double? unitsPerMeter = null)
+    internal static void Run(Document doc, string cmd, Func<Database, Transaction, bool> body, bool refreshArrows = true, double? unitsPerMeter = null, bool nameUntagged = true)
     {
         DrawingUnits.PerMeter = unitsPerMeter ?? ExportCommands.UnitsPerMeter(doc.Editor);
         var saved = ExportCommands.SavedSettings();
@@ -731,15 +748,23 @@ public sealed class PathCommands
                 FullArrows = false;
                 bool changed;
                 DrawingWriter.TrackArrows(new DrawingWriter.ArrowChanges());
+                // lines put on a path layer by hand, and copies of paths: named before the body, so its reads, checks and new names see real paths
+                List<(string Handle, string Name)> named;
+                using (PluginLog.Time(cmd + " 이름 없는 경로")) named = nameUntagged ? DrawingWriter.NameUntaggedPaths(doc.Database, tr) : new List<(string Handle, string Name)>();
+                if (named.Count > 0)
+                    doc.Editor.WriteMessage(named.Count == 1
+                        ? $"\n이름 없는(경로 레이어로 옮긴) 선 또는 복사로 이름이 겹친 경로에 새 이름 {named[0].Name} 부여."
+                        : $"\n이름 없는(경로 레이어로 옮긴) 선 또는 복사로 이름이 겹친 경로 {named.Count}개에 새 이름 {named[0].Name} ~ {named[named.Count - 1].Name} 부여.");
                 try { using (PluginLog.Time(cmd + " 본문")) changed = body(doc.Database, tr); }
                 catch { DrawingWriter.TrackArrows(null); throw; }
                 using (PluginLog.Time(cmd + " 그룹 목록")) RefreshCpGroups(doc.Database, tr);
-                QueueNextSteps(changed || cmd == "AGVEXCEL" || cmd == "AGVMODEL"); // these two write input.xlsx / the model beside the drawing
-                if (!changed) { DrawingWriter.TrackArrows(null); Ui.PaletteStatus.Set(FinalStatus ?? $"{cmd}: 변경 없음"); FinalStatus = null; return; }
-                if (refreshArrows)
-                    using (PluginLog.Time(cmd + " 화살표"))
-                        if (FullArrows) DrawingWriter.RefreshDirectionArrows(doc.Database, tr);
-                        else DrawingWriter.RefreshChangedArrows(doc.Database, tr, ArrowScope);
+                QueueNextSteps(changed || named.Count > 0 || cmd == "AGVEXCEL" || cmd == "AGVMODEL"); // these two write input.xlsx / the model beside the drawing
+                if (!changed && named.Count == 0) { DrawingWriter.TrackArrows(null); Ui.PaletteStatus.Set(FinalStatus ?? $"{cmd}: 변경 없음"); FinalStatus = null; return; }
+                var namedHandles = named.Select(n => n.Handle).ToList();
+                using (PluginLog.Time(cmd + " 화살표"))
+                    if (refreshArrows && changed && FullArrows) DrawingWriter.RefreshDirectionArrows(doc.Database, tr);
+                    else if (refreshArrows && changed) DrawingWriter.RefreshChangedArrows(doc.Database, tr, (ArrowScope ?? new List<string>()).Concat(namedHandles));
+                    else if (namedHandles.Count > 0) DrawingWriter.RefreshDirectionArrows(doc.Database, tr, namedHandles); // a body that changed nothing (or draws its own arrows): the named paths' arrows only
                 DrawingWriter.TrackArrows(null);
                 // a CAP typed in the properties panel, or a drawing older than the CAP 1 layer
                 using (PluginLog.Time(cmd + " CP 레이어")) DrawingWriter.SyncTrafficCpLayers(doc.Database, tr);
@@ -747,7 +772,13 @@ public sealed class PathCommands
                 // markers only: a locked AGV_PATH_GAP layer or the like must not undo the edit
                 try { if (PathEditCommands.Contains(cmd)) using (PluginLog.Time(cmd + " 끊긴 끝")) gaps = RefreshGapMarkers(doc.Database, tr); }
                 catch (System.Exception ex) { PluginLog.Write("gap markers", ex); }
+                using (PluginLog.Time(cmd + " 화면 반영"))
+                {
+                    DrawingReader.SyncAppended(doc.Database);
+                    tr.TransactionManager.QueueForGraphicsFlush();
+                }
                 tr.Commit();
+                try { doc.TransactionManager.FlushGraphics(); } catch (System.Exception ex) { PluginLog.Write(cmd + " graphics flush", ex); }
                 if (gaps != null) doc.Editor.WriteMessage("\n" + gaps);
                 Ui.PaletteStatus.Set((FinalStatus ?? $"{cmd} 완료") + (gaps != null ? " · " + gaps : ""));
                 FinalStatus = null;

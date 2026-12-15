@@ -51,12 +51,13 @@ internal static class ExcelCom
     public static void End()
     {
         if (_depth == 0 || --_depth > 0) return;
+        if (_app == null && _books.Count == 0) return; // this command never started Excel (a plain file): nothing to close, and no finalizer wait (see Settle)
         foreach (var b in _books.Values) try { ((dynamic)b).Close(false); } catch (COMException) { }
         try { _app?.Quit(); } catch (COMException) { }
         foreach (var o in new System.Collections.Generic.List<object?>(_books.Values) { _app })
             try { if (o != null && Marshal.IsComObject(o)) Marshal.FinalReleaseComObject(o); } catch (ArgumentException) { }
         _books.Clear(); _app = null;
-        GC.Collect(); GC.WaitForPendingFinalizers();
+        Settle();
         if (_appPid != 0) KillIfStillThere(_appPid);
         _appPid = 0;
     }
@@ -207,9 +208,19 @@ internal static class ExcelCom
             foreach (object? o in new object?[] { wb, app, running })
                 try { if (o != null && Marshal.IsComObject(o)) Marshal.FinalReleaseComObject(o); } catch (ArgumentException) { }
             wb = null; app = null; running = null;
-            GC.Collect(); GC.WaitForPendingFinalizers(); // the sheet and range wrappers made while working still hold Excel
+            Settle(); // the sheet and range wrappers made while working still hold Excel
             if (pid != 0) KillIfStillThere(pid);
         }
+    }
+
+    /// <summary>Lets the finalizer release the COM wrappers still holding Excel, waiting at most 3 s. GC.WaitForPendingFinalizers on ZWCAD's main thread
+    /// could wait forever (a finalizer that needs this thread): AGVEXCEL hung after "엑셀 표시: …" with nothing more in plugin.log. Excel left running
+    /// is ended by KillIfStillThere anyway.</summary>
+    static void Settle()
+    {
+        var sw = Stopwatch.StartNew();
+        var done = System.Threading.Tasks.Task.Run(() => { GC.Collect(); GC.WaitForPendingFinalizers(); }).Wait(3000);
+        if (!done) PluginLog.Write($"ExcelCom: finalizer wait gave up after {sw.ElapsedMilliseconds} ms");
     }
 
     static dynamic NewHidden(out int pid)
