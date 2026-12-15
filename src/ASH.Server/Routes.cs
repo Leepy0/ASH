@@ -38,7 +38,7 @@ internal static partial class Routes
         if (o.Length == 0) o = ctx.Request.Headers.Referer.ToString();
         return Uri.TryCreate(o, UriKind.Absolute, out var u) && string.Equals(u.Authority, ctx.Request.Host.Value, StringComparison.OrdinalIgnoreCase);
     }
-    internal static bool HeaderAdmin(HttpContext ctx, ReleaseStore rs) => rs.TokenMatches(ctx.Request.Headers[ReleaseStore.HeaderName].FirstOrDefault());
+    internal static bool HeaderAdmin(HttpContext ctx, ReleaseStore rs) => rs.TokenMatches(ReleaseStore.AdminHeader(ctx.Request));
     internal static bool CookieAdmin(HttpContext ctx, AdminSessions sessions) => sessions.Valid(ctx.Request.Cookies[AdminSessions.CookieName]);
     // null = allowed, else the answer to send
     internal static IResult? DenyPost(HttpContext ctx, ReleaseStore rs, AdminSessions sessions)
@@ -89,5 +89,5 @@ internal static partial class Routes
     }
 
     internal static bool CanCancel(HttpContext ctx, JobInfo j, ReleaseStore rs, string? token) =>
-        ClientIp(ctx) == j.Ip || (rs.UploadsEnabled && rs.TokenMatches(token ?? ctx.Request.Headers[ReleaseStore.HeaderName]));
+        ClientIp(ctx) == j.Ip || (rs.UploadsEnabled && rs.TokenMatches(token ?? ReleaseStore.AdminHeader(ctx.Request)));
 }

@@ -32,7 +32,7 @@ public static class SourceBuild
             warnings.AddRange(xw.Select(f => f.Message));
         }
         if (adjust != null) input = adjust(input);
-        var s = SettingsFile.Load(Path.Combine(projectDir, JobPackage.SettingsInPackage));
+        var s = SettingsFile.Load(ASH.Core.Settings.ProjectFiles.Pick(projectDir, JobPackage.SettingsInPackage));
         var layout = LayoutSnapshot.Read(Path.Combine(projectDir, LayoutSnapshot.FileName));
         var ov = Overrides(input, Path.Combine(projectDir, model + ".arc"), cel, warnings);
         return ModelBuilder.Build(new ModelBuildRequest(projectDir, model, input, layout, Options(input, s), VehicleOverrides: ov.Count > 0 ? ov : null), null, TimeSpan.Zero);

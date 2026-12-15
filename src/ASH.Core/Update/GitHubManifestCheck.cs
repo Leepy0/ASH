@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -40,18 +41,32 @@ public sealed class GitHubManifestCheck
     public string ManifestUrl(string version, string name) => $"{Repo}/releases/download/v{Uri.EscapeDataString(version)}/{name}";
 
     /// <exception cref="GitHubCheckException">접속 불가, 릴리스·파일 없음, 내용이 다름.</exception>
-    public async Task VerifyAsync(byte[] json, string version, string name, CancellationToken ct = default)
+    public Task VerifyAsync(byte[] json, string version, string name, CancellationToken ct = default) => VerifyAsync(json, version, new[] { name }, ct);
+
+    /// <summary>
+    /// ASH→LSH 이름 이전용: <paramref name="names"/> 중 v{version}에 있는 파일 하나라도 바이트가 같으면 통과(같은 HTTPS 릴리스라 어느 이름이든 신뢰 수준이 같다).
+    /// 있는 파일이 모두 다르면 "다름", 하나도 없으면 "없음".
+    /// </summary>
+    /// <exception cref="GitHubCheckException">접속 불가, 릴리스·파일 없음, 내용이 다름.</exception>
+    public async Task VerifyAsync(byte[] json, string version, IReadOnlyList<string> names, CancellationToken ct = default)
     {
-        var url = ManifestUrl(version, name);
-        byte[]? remote;
-        try { remote = await GetAsync(url, ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is WebException || e is IOException)
+        string? differs = null;
+        foreach (var name in names)
         {
-            throw new GitHubCheckException("github.com에 접속할 수 없어 배포 정보를 대조하지 못했습니다", e);
+            var url = ManifestUrl(version, name);
+            byte[]? remote;
+            try { remote = await GetAsync(url, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is WebException || e is IOException)
+            {
+                throw new GitHubCheckException("github.com에 접속할 수 없어 배포 정보를 대조하지 못했습니다", e);
+            }
+            if (remote == null) continue;
+            if (remote.SequenceEqual(json)) return;
+            differs ??= name;
         }
-        if (remote == null) throw new GitHubCheckException($"github.com에 v{version}의 {name}이(가) 없습니다");
-        if (!remote.SequenceEqual(json)) throw new GitHubCheckException($"서버의 {name}이(가) github.com v{version}과 다릅니다");
+        if (differs != null) throw new GitHubCheckException($"서버의 {differs}이(가) github.com v{version}과 다릅니다");
+        throw new GitHubCheckException($"github.com에 v{version}의 {string.Join(" / ", names)}이(가) 없습니다");
     }
 
     // 404면 null

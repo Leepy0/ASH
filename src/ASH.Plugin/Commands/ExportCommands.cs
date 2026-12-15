@@ -76,7 +76,7 @@ public sealed class ExportCommands
         try
         {
             if (Convert.ToInt32(Application.GetSystemVariable("DWGTITLED")) == 0) return def;
-            var path = Path.Combine((string)Application.GetSystemVariable("DWGPREFIX"), SettingsFileName);
+            var path = ASH.Core.Settings.ProjectFiles.Pick((string)Application.GetSystemVariable("DWGPREFIX"), SettingsFileName);
             return File.Exists(path) ? ASH.Core.Settings.SettingsFile.Load(path) : def;
         }
         catch (System.Exception) { return def; }
@@ -89,7 +89,7 @@ public sealed class ExportCommands
             ed.WriteMessage("\n도면을 먼저 저장하세요 (단위 설정)");
             return 1.0;
         }
-        var path = Path.Combine((string)Application.GetSystemVariable("DWGPREFIX"), SettingsFileName);
+        var path = ASH.Core.Settings.ProjectFiles.Pick((string)Application.GetSystemVariable("DWGPREFIX"), SettingsFileName);
         try
         {
             return UnitScale.FromSettings(LoadOrCreate(ed, path));
@@ -132,7 +132,7 @@ public sealed class ExportCommands
         try // palette click handler: nothing may escape to WinForms
         {
             if (Convert.ToInt32(Application.GetSystemVariable("DWGTITLED")) == 0) { doc.Editor.WriteMessage("\n도면을 먼저 저장하세요. 설정 파일(" + SettingsFileName + ")은 도면 폴더에 둡니다."); return; }
-            var path = Path.Combine((string)Application.GetSystemVariable("DWGPREFIX"), SettingsFileName);
+            var path = ASH.Core.Settings.ProjectFiles.Pick((string)Application.GetSystemVariable("DWGPREFIX"), SettingsFileName);
             if (!File.Exists(path)) SettingsFile.Save(NewSettings(), path);
             ProjectSettings s;
             try { s = SettingsFile.Load(path); }
@@ -166,7 +166,7 @@ public sealed class ExportCommands
             return false;
         }
         dir = (string)Application.GetSystemVariable("DWGPREFIX");
-        var path = Path.Combine(dir, SettingsFileName);
+        var path = ASH.Core.Settings.ProjectFiles.Pick(dir, SettingsFileName);
         try
         {
             settings = LoadOrCreate(ed, path);
@@ -174,7 +174,7 @@ public sealed class ExportCommands
         }
         catch (System.Exception ex) when (ex is FormatException || ex is IOException || ex is UnauthorizedAccessException)
         {
-            ed.WriteMessage($"\n설정 파일 오류 ({Path.Combine(dir, SettingsFileName)}): {ex.Message}");
+            ed.WriteMessage($"\n설정 파일 오류 ({ASH.Core.Settings.ProjectFiles.Pick(dir, SettingsFileName)}): {ex.Message}");
             return false;
         }
     }

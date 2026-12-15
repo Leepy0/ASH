@@ -35,7 +35,9 @@ public static class CpRoutes
     {
         var map = new Dictionary<string, CpRoute>();
         var list = new List<CpRoute>();
-        foreach (var c in layout.Cps)
+        // placement order = handle order (handles only grow); the drawing reader's order is ZWCAD's selection order, which came back newest first
+        // (CPs placed L1..L4 seeded materials M001..M004 with L4..L1). Ids that are no handle keep their order.
+        foreach (var c in layout.Cps.OrderBy(c => long.TryParse(c.Id, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var h) ? h : long.MaxValue))
         {
             if (c.RouteId.Length == 0 || c.Name.Length == 0) continue;
             if (!map.TryGetValue(c.RouteId, out var r)) { r = new CpRoute { Id = c.RouteId, Group = c.Group }; map[c.RouteId] = r; list.Add(r); }

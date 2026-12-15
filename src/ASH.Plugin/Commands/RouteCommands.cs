@@ -39,7 +39,7 @@ public sealed class RouteCommands
         ProjectInput? input = null;
         if (kind != RouteRequest.Kind.Clear)
         {
-            input = Load(ed, force: kind == RouteRequest.Kind.List);
+            input = Load(ed, force: kind == RouteRequest.Kind.List); // List = the route view's 새로고침 button (the only one that reads Excel on purpose); a material click reuses the last read while the file is unchanged
             if (input == null) { PaletteStatus.Set("AGVROUTE: 입력 파일 없음"); RouteRequest.Materials?.Invoke(null); return; }
             RouteRequest.Materials?.Invoke(input.Materials.Select(m => (m.Material, m.Group)).ToList());
             if (kind == RouteRequest.Kind.List) { PaletteStatus.Set($"AGVROUTE: 자재 {input.Materials.Count}개"); return; }

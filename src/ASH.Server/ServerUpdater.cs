@@ -141,8 +141,8 @@ public sealed class ServerUpdater
     private async Task<string> Check(HttpClient http, string baseUrl, CheckProgress p, CancellationToken ct)
     {
         p.Start(CheckProgress.ServerCheck);
-        var json = await GitHubSync.GetSmall(http, $"{baseUrl}/releases/latest/download/{PackageManifest.ServerManifestName}", 1 << 16, ct);
-        if (json == null) return $"GitHub 최신 릴리스에 {PackageManifest.ServerManifestName}이(가) 없음";
+        var (json, name) = await GitHubSync.GetLatest(http, baseUrl, PackageManifest.ServerManifestNames, 1 << 16, ct);
+        if (json == null) return $"GitHub 최신 릴리스에 {name}이(가) 없음";
         var m = PackageManifest.ParseServer(json);
         SemVersion.TryParse(m.Version, out var latest);
         if (!SemVersion.TryParse(Current, out var cur) || latest!.CompareTo(cur) <= 0) return $"최신({Current})";
@@ -154,8 +154,8 @@ public sealed class ServerUpdater
         // 키 없는 빌드(기본)는 github.com HTTPS로 받은 매니페스트를 그대로 믿는다
         if (_store.Key != null)
         {
-            var sig = await GitHubSync.GetSmall(http, $"{tag}/{PackageManifest.ServerSignatureName}", 4096, ct);
-            if (sig == null) return $"거절: {PackageManifest.ServerSignatureName}이(가) 없음";
+            var sig = await GitHubSync.GetSmall(http, $"{tag}/{name}.sig", 4096, ct);
+            if (sig == null) return $"거절: {name}.sig이(가) 없음";
             if (!_store.Key.Verify(json, sig)) return "거절: 서버 배포 서명이 맞지 않습니다.";
         }
 

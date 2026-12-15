@@ -62,7 +62,7 @@ public sealed class SetupUpdateTests : IDisposable
         var r = await Check(f, "0.19.1+abc");
         Assert.True(SetupUpdate.IsNewer(r.Status));
         Assert.Equal("설치 파일 버전 0.19.1 / GitHub 최신 0.20.0 — 새 버전이 있습니다", SetupUpdate.Result("0.19.1+abc", r));
-        Assert.Equal(new[] { $"{Repo}/releases/latest/download/ASH.json", $"{Repo}/releases/download/v0.20.0/ASH.json.sig" }, f.Requests);
+        Assert.Equal(new[] { $"{Repo}/releases/latest/download/LSH.json", $"{Repo}/releases/latest/download/ASH.json", $"{Repo}/releases/download/v0.20.0/ASH.json.sig" }, f.Requests);
         Assert.DoesNotContain(f.Requests, u => u.Contains("api.github.com"));
     }
 
@@ -87,7 +87,7 @@ public sealed class SetupUpdateTests : IDisposable
     public async Task Garbage_manifest_fails_the_check()
     {
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => Check(Release(json: Encoding.UTF8.GetBytes("<html>")), "0.19.1"));
-        Assert.StartsWith("설치 파일 버전 0.19.1 / GitHub 최신 확인 실패(배포 정보(ASH.json)를 읽을 수 없습니다", SetupUpdate.Failed("0.19.1", e));
+        Assert.StartsWith("설치 파일 버전 0.19.1 / GitHub 최신 확인 실패(배포 정보를 읽을 수 없습니다", SetupUpdate.Failed("0.19.1", e));
     }
 
     [Fact]

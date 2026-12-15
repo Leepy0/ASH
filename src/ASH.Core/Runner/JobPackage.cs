@@ -68,7 +68,7 @@ public static class JobPackage
                 files.Add((model + ".arc/" + f.Substring(arc.Length + 1).Replace(Path.DirectorySeparatorChar, '/'), f));
         // ash.settings.tsv: the server does not use it (its AmHome is this PC's); it only travels so continue.zip hands it back
         // (and, with layout.tsv, for a cycle group's per-count models: units, origin and scale)
-        var settings = Path.Combine(projectDir, SettingsInPackage);
+        var settings = ASH.Core.Settings.ProjectFiles.Pick(projectDir, SettingsInPackage);
         if (File.Exists(settings)) files.Add((SettingsInPackage, settings));
         var layout = Path.Combine(projectDir, ASH.Core.Layout.LayoutSnapshot.FileName);
         if (File.Exists(layout)) files.Add((ASH.Core.Layout.LayoutSnapshot.FileName, layout));

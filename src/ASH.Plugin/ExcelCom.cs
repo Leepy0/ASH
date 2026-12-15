@@ -209,19 +209,15 @@ internal static class ExcelCom
                 try { if (o != null && Marshal.IsComObject(o)) Marshal.FinalReleaseComObject(o); } catch (ArgumentException) { }
             wb = null; app = null; running = null;
             Settle(); // the sheet and range wrappers made while working still hold Excel
-            if (pid != 0) KillIfStillThere(pid);
+            // a read leaves nothing to wait for: the hidden Excel is ended in the background, the command goes on
+            if (pid != 0) { if (readOnly) { var p = pid; System.Threading.Tasks.Task.Run(() => KillIfStillThere(p)); } else KillIfStillThere(pid); }
         }
     }
 
-    /// <summary>Lets the finalizer release the COM wrappers still holding Excel, waiting at most 3 s. GC.WaitForPendingFinalizers on ZWCAD's main thread
-    /// could wait forever (a finalizer that needs this thread): AGVEXCEL hung after "엑셀 표시: …" with nothing more in plugin.log. Excel left running
-    /// is ended by KillIfStillThere anyway.</summary>
-    static void Settle()
-    {
-        var sw = Stopwatch.StartNew();
-        var done = System.Threading.Tasks.Task.Run(() => { GC.Collect(); GC.WaitForPendingFinalizers(); }).Wait(3000);
-        if (!done) PluginLog.Write($"ExcelCom: finalizer wait gave up after {sw.ElapsedMilliseconds} ms");
-    }
+    /// <summary>Queues the COM wrappers still holding Excel for the finalizer, without waiting for it. Waiting does not work in ZWCAD: the wrappers belong to
+    /// this (main) thread, so their release waits for it. GC.WaitForPendingFinalizers here hung AGVEXCEL for good (v0.38.6), and a 3 s capped wait on another
+    /// thread always used up its 3 s (v0.38.7, "finalizer wait gave up after 3005 ms" on every Excel read). Excel left running is ended by KillIfStillThere.</summary>
+    static void Settle() => GC.Collect();
 
     static dynamic NewHidden(out int pid)
     {

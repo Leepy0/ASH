@@ -1,0 +1,161 @@
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+using ZwSoft.ZwCAD.ApplicationServices;
+using Application = ZwSoft.ZwCAD.ApplicationServices.Application;
+
+namespace ASH.Plugin.Ui;
+
+/// <summary>
+/// "작업 중" window for every ASH command: the command's name, the step it is in (each PluginLog.Time label) and the seconds so far. It shows only while
+/// ZWCAD's main thread is busy: a timer on that thread beats whenever it pumps messages, so a command waiting at a prompt or in a dialog shows nothing,
+/// and a command that works for a moment (reading Excel, a big drawing) shows the window after 0.6 s. The window lives on its own thread, because the main
+/// thread cannot paint while it works. Never throws.
+/// </summary>
+internal static class BusyPopup
+{
+    const int ShowAfterMs = 600;
+
+    static volatile string _title = "", _step = "";
+    static volatile bool _active;
+    static long _beat = Environment.TickCount, _start;
+    static Rectangle _host;
+    static System.Windows.Forms.Timer? _heart;
+    static Thread? _thread;
+    static int _depth;
+
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+
+    /// <summary>Plugin start (main thread): watches every drawing's commands.</summary>
+    public static void Hook()
+    {
+        try
+        {
+            var dm = Application.DocumentManager;
+            foreach (Document d in dm) Watch(d);
+            dm.DocumentCreated += (s, e) => { try { Watch(e.Document); } catch (Exception ex) { PluginLog.Write("busy popup watch", ex); } };
+            _heart = new System.Windows.Forms.Timer { Interval = 100 };
+            _heart.Tick += (s, e) => Interlocked.Exchange(ref _beat, Environment.TickCount);
+            _heart.Start();
+        }
+        catch (Exception ex) { PluginLog.Write("busy popup hook", ex); }
+    }
+
+    static void Watch(Document d)
+    {
+        d.CommandWillStart += (s, e) => { if (Ours(e.GlobalCommandName)) Begin(PaletteStatus.NameOf(e.GlobalCommandName.ToUpperInvariant())); };
+        CommandEventHandler end = (s, e) => { if (Ours(e.GlobalCommandName)) End(); };
+        d.CommandEnded += end;
+        d.CommandCancelled += end;
+        d.CommandFailed += end;
+    }
+
+    static bool Ours(string? cmd) => cmd != null && (cmd.StartsWith("AGV", StringComparison.OrdinalIgnoreCase) || cmd.StartsWith("LSH", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A command starts (main thread). Nested ones (a command run inside another) keep the outer title.</summary>
+    public static void Begin(string title)
+    {
+        try
+        {
+            if (_depth++ > 0) return;
+            _title = title;
+            _step = "";
+            Interlocked.Exchange(ref _start, Environment.TickCount);
+            Interlocked.Exchange(ref _beat, Environment.TickCount);
+            try { if (GetWindowRect(Application.MainWindow.Handle, out var r)) _host = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom); } catch (Exception) { }
+            _active = true;
+            EnsureThread();
+        }
+        catch (Exception ex) { PluginLog.Write("busy popup begin", ex); }
+    }
+
+    public static void End()
+    {
+        if (_depth == 0) return;
+        if (--_depth == 0) _active = false;
+    }
+
+    /// <summary>What the command is doing now, e.g. "엑셀로 읽기" (every PluginLog.Time label passes through here).</summary>
+    public static void Step(string text) { if (_active) _step = text; }
+
+    static void EnsureThread()
+    {
+        if (_thread != null) return;
+        _thread = new Thread(() =>
+        {
+            try { System.Windows.Forms.Application.Run(new Popup()); }
+            catch (Exception ex) { PluginLog.Write("busy popup thread", ex); }
+        }) { IsBackground = true, Name = "ASH busy popup" };
+        _thread.SetApartmentState(ApartmentState.STA);
+        _thread.Start();
+    }
+
+    sealed class Popup : Form
+    {
+        readonly Label _what = new Label { AutoSize = false, Dock = DockStyle.Top, Height = 24, Font = new Font("Segoe UI", 10f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft };
+        readonly Label _detail = new Label { AutoSize = false, Dock = DockStyle.Top, Height = 20, Font = new Font("Segoe UI", 9f), ForeColor = Color.FromArgb(0x5B, 0x63, 0x70), TextAlign = ContentAlignment.MiddleLeft };
+        readonly ProgressBar _bar = new ProgressBar { Dock = DockStyle.Top, Height = 6, Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30 };
+        readonly System.Windows.Forms.Timer _tick = new System.Windows.Forms.Timer { Interval = 150 };
+        bool _shown;
+
+        public Popup()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = Color.White;
+            Size = new Size(340, 78);
+            Padding = new Padding(14, 10, 14, 10);
+            Controls.Add(_bar);
+            Controls.Add(new Panel { Dock = DockStyle.Top, Height = 6 });
+            Controls.Add(_detail);
+            Controls.Add(_what);
+            _tick.Tick += (s, e) => Update();
+            _tick.Start();
+        }
+
+        // created hidden: Application.Run would show it otherwise
+        protected override void SetVisibleCore(bool value) => base.SetVisibleCore(_shown && value);
+        protected override bool ShowWithoutActivation => true; // the drawing keeps the keyboard
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using var pen = new Pen(Color.FromArgb(0xD9, 0xDD, 0xE3));
+            e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+        }
+
+        new void Update()
+        {
+            try
+            {
+                int now = Environment.TickCount;
+                bool want = _active && unchecked(now - (int)Interlocked.Read(ref _beat)) > ShowAfterMs;
+                if (want)
+                {
+                    _what.Text = "작업 중: " + _title;
+                    var secs = unchecked(now - (int)Interlocked.Read(ref _start)) / 1000;
+                    var step = _step;
+                    _detail.Text = (step.Length > 0 ? step + " · " : "") + secs + "초";
+                    if (!_shown)
+                    {
+                        var h = _host.Width > 0 ? _host : Screen.PrimaryScreen.WorkingArea;
+                        Location = new Point(h.Left + (h.Width - Width) / 2, h.Top + (h.Height - Height) / 2);
+                        _shown = true;
+                        Visible = true;
+                    }
+                }
+                else if (_shown)
+                {
+                    _shown = false;
+                    Visible = false;
+                }
+            }
+            catch (Exception ex) { PluginLog.Write("busy popup", ex); }
+        }
+    }
+}
