@@ -71,6 +71,15 @@ public class DetourCausesTests
     }
 
     [Fact]
+    public void Cp_On_A_Junction_Is_Not_Flagged_Unreachable()
+    {
+        // A sits where a one-way spur leaves the main line; it projects onto the spur (listed first) but drives the main line to B
+        var l = L.Of(L.Line("SPUR", 0, 0, -50, 50), L.Line("FEED", 50, 50, 50, 0), L.Line("MAIN1", 0, 0, 50, 0), L.Line("MAIN2", 50, 0, 100, 0));
+        l.Cps.Add(L.Cp("A", 0, 0)); l.Cps.Add(L.Cp("B", 50, 0));
+        Assert.Empty(DetourCauses.Find(Ctx(l, Input())));
+    }
+
+    [Fact]
     public void Clean_Two_Way_Corridor_And_Empty_Layout_Have_No_Findings()
     {
         var l = Ring(L.Line("P1", 0, 0, 50, 0), L.Line("P2", 50, 0, 100, 0));
