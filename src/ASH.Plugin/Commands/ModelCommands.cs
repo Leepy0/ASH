@@ -46,6 +46,7 @@ public sealed class ModelCommands
             if (mode == null) return;
             if (mode == "W" && !made && PathCommands.Keyword(ed, "\n입력한 내용이 모두 새 양식으로 바뀝니다(기존 파일은 백업). 덮어쓸까요? [Y/N] <N>", "N", "Y", "N") != "Y") return;
             ExcelCom.Begin(); // update, check and marks share one hidden Excel when the file is encrypted
+            ExcelCom.DeferSave = true; // and one save (SaveKept below); End turns it off
             if (mode != "O") // the file starts from what the drawing has now: group names, standby CPs, one route per load CP
             {
                 var doc = Application.DocumentManager.MdiActiveDocument;
@@ -117,6 +118,7 @@ public sealed class ModelCommands
                 }
             }
             if (mode != "O" && cpNames != null) ValidateAndMark(ed, path, dir, cpNames); // red / orange cells for what the checks object to
+            ExcelCom.SaveKept(); // the update and the marks, saved once (a failure is reported below like any Excel error)
             ExcelCom.End(); // before the user's Excel opens the file below
             ed.WriteMessage(mode == "O" ? $"\n엑셀 입력 열기: {path}" : mode == "U" ? $"\n엑셀 입력 갱신: {path}" : $"\n엑셀 양식 생성: {path}");
             try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }

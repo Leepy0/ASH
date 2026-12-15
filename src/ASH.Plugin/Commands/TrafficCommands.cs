@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using ASH.Core.Geometry;
+using ASH.Core.Layout;
 using ASH.Core.Settings;
 using ASH.Core.Traffic;
 using ASH.Plugin.Cad;
@@ -18,6 +19,46 @@ public sealed class TrafficCommands
 {
     [CommandMethod("AGVBLOCKAUTO")]
     public void AgvBlockAuto() => RunWithSettings("AGVBLOCKAUTO", (db, tr, ed, p) => Blocks(db, tr, ed, p));
+
+    /// <summary>블록 그리기: two corners of a rectangle (like RECTANG) become a block at once: the closed rectangle on AGV_BLOCK and its tag
+    /// with the next free name B### and CAP 1. Repeats until Enter or Esc; the rectangles drawn so far stay (one Ctrl+Z takes them all back).</summary>
+    [CommandMethod("AGVBLOCKDRAW")]
+    public void AgvBlockDraw()
+    {
+        var doc = Application.DocumentManager.MdiActiveDocument;
+        var ed = doc.Editor;
+        PathCommands.Run(doc, "AGVBLOCKDRAW", (db, tr) =>
+        {
+            var layout = DrawingReader.Read(db, tr);
+            var names = layout.Blocks.Select(b => b.Name).ToList();
+            var made = new List<string>();
+            while (true)
+            {
+                var next = AutoNamer.Next("B", names);
+                var first = ed.GetPoint(new PromptPointOptions($"\nblock {next} 첫 구석 (Enter 종료)") { AllowNone = true });
+                if (first.Status != PromptStatus.OK) break;
+                var second = ed.GetCorner(new PromptCornerOptions("\n반대 구석", first.Value));
+                if (second.Status != PromptStatus.OK) break;
+                var a = first.Value; var c = second.Value;
+                var rect = new Rect2(new Point2(System.Math.Min(a.X, c.X), System.Math.Min(a.Y, c.Y)), new Point2(System.Math.Max(a.X, c.X), System.Math.Max(a.Y, c.Y)));
+                if (rect.Max.X - rect.Min.X <= 1e-9 || rect.Max.Y - rect.Min.Y <= 1e-9) { ed.WriteMessage("\n폭이나 높이가 0입니다. 다시 그리세요."); continue; }
+                DrawingWriter.AddBlock(db, tr, new LayoutBlock { Name = next, Cap = 1, Rect = rect });
+                tr.TransactionManager.QueueForGraphicsFlush();
+                doc.TransactionManager.FlushGraphics();
+                names.Add(next);
+                made.Add(next);
+                // a vehicle stopping inside would hold the block forever (same warning as block 자동 생성)
+                var stops = BlockGenerator.StopCpsIn(layout, rect);
+                ed.WriteMessage($"\nblock {next} 생성 (CAP 1){(stops.Count > 0 ? $". 경고: 안에 정차 CP {string.Join(", ", stops)}, 교착 위험" : "")}.");
+            }
+            if (made.Count > 0)
+            {
+                ed.WriteMessage($"\nblock {made.Count}개 그림: {string.Join(", ", made)}. 수용 대수는 block 태그의 CAP 속성으로 고칩니다.");
+                PathCommands.FinalStatus = $"AGVBLOCKDRAW: block {made.Count}개";
+            }
+            return made.Count > 0;
+        }, refreshArrows: false);
+    }
 
     [CommandMethod("AGVCPAUTO")]
     public void AgvCpAuto() => RunWithSettings("AGVCPAUTO", (db, tr, ed, p) => Cps(db, tr, ed, p));

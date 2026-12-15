@@ -734,7 +734,7 @@ public class LevelsTests
     public void Progress_Climbs_From_0_To_The_End_Of_Each_Phase()
     {
         // robots placed three times, so the blob step streams the children and the sheet places them
-        var d = Drawing(4, new Geo3[] { L3(0, 0, 50_000, 0) }, Robot(0, 0, 3000));
+        var d = Drawing(4, new Geo3[] { L3(0, 0, 50_000, 0) }, Robot(0, 0));
         for (int i = 0; i < 3; i++) Use(d, 0, 1, Move(10_000 * i, 5_000));
         var heard = new List<(int Level, int P)>();
         int level = -1;

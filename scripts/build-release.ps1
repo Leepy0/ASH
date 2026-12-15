@@ -12,8 +12,9 @@
 #                        It never defaults to the current version. Must not exceed the version being built.
 #   -AllowUnsigned, -RequireSignature  obsolete no-ops.
 #   -Notes <file>        becomes the manifest notes.
+#   -SkipTests           build and package only (CI runs the tests in separate parallel jobs; release.yml publishes only if they pass).
 # This file is UTF-8 with BOM: Windows PowerShell 5.1 would otherwise read the Korean text in the messages as ANSI.
-param([switch]$AllowUnsigned, [switch]$RequireSignature, [string]$MinSupported, [string]$Notes)
+param([switch]$AllowUnsigned, [switch]$RequireSignature, [string]$MinSupported, [string]$Notes, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath("$PSScriptRoot\..")
 $version = ([xml](Get-Content "$root\Directory.Build.props" -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
@@ -37,8 +38,11 @@ if ($havePub) { # a stale or skipped compile would ship a plugin/server without 
         if ($LASTEXITCODE) { throw "$dll does not embed update-key.pub (stale build output?)" }
     }
 }
-dotnet test "$root\ASH.sln" -c Release --no-build -nologo -v q
-if ($LASTEXITCODE) { throw "dotnet test failed (exit $LASTEXITCODE); release not packaged" }
+if ($SkipTests) { Write-Host "테스트 건너뜀(-SkipTests)" }
+else {
+    dotnet test "$root\ASH.sln" -c Release --no-build -nologo -v q
+    if ($LASTEXITCODE) { throw "dotnet test failed (exit $LASTEXITCODE); release not packaged" }
+}
 $dist = "$root\dist"
 New-Item -ItemType Directory -Force $dist | Out-Null
 # ZWCAD has no binding redirects for the plugin's private dependencies. The plugin's assembly resolver (BundledAssemblies) answers a request with the dll in the

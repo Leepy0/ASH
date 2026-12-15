@@ -24,6 +24,8 @@ internal static class ExcelCom
     static dynamic? _app;
     static int _appPid;
     static readonly System.Collections.Generic.Dictionary<string, object> _books = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Generic.Dictionary<string, Snapshot> _snaps = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Generic.HashSet<string> _dirty = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>True when the file is not a zip (an .xlsx starts with "PK\x03\x04"): company document encryption, which only Excel opens. A file that
     /// cannot be read here is left to the direct path (false), which reports the real error.</summary>
@@ -46,17 +48,20 @@ internal static class ExcelCom
 
     sealed class Ender : IDisposable { bool done; public void Dispose() { if (!done) { done = true; End(); } } }
 
-    /// <summary>Closes what <see cref="Begin"/> kept (unsaved: Apply saves itself) once the outermost pair ends. Must run before anything else opens the file
+    /// <summary>Saves (SaveKept) and closes what <see cref="Begin"/> kept once the outermost pair ends. Must run before anything else opens the file
     /// (AGVEXCEL hands it to the user's Excel next). Never throws.</summary>
     public static void End()
     {
         if (_depth == 0 || --_depth > 0) return;
+        DeferSave = false; // also when this command never started Excel: the next command (AGVINPUT's save button) must save at once
         if (_app == null && _books.Count == 0) return; // this command never started Excel (a plain file): nothing to close, and no finalizer wait (see Settle)
+        try { SaveKept(); } catch (Exception ex) { PluginLog.Write("ExcelCom: saving the kept workbook failed", ex); }
+        _dirty.Clear();
         foreach (var b in _books.Values) try { ((dynamic)b).Close(false); } catch (COMException) { }
         try { _app?.Quit(); } catch (COMException) { }
         foreach (var o in new System.Collections.Generic.List<object?>(_books.Values) { _app })
             try { if (o != null && Marshal.IsComObject(o)) Marshal.FinalReleaseComObject(o); } catch (ArgumentException) { }
-        _books.Clear(); _app = null;
+        _books.Clear(); _snaps.Clear(); _app = null;
         Settle();
         if (_appPid != 0) KillIfStillThere(_appPid);
         _appPid = 0;
@@ -67,19 +72,24 @@ internal static class ExcelCom
     public static XLWorkbook Read(string path, out string note)
     {
         string said = "";
-        var result = With(path, readOnly: true, (wb, open) =>
+        var full = Path.GetFullPath(path);
+        // inside Begin..End, a second read of the kept file with no Apply in between (AGVEXCEL's catalog check, then its marks) reuses the first one's values
+        if (_depth > 0 && _snaps.TryGetValue(full, out var kept)) { note = ""; return Build(kept); }
+        var snap = With(path, readOnly: true, (wb, open) =>
         {
             if (open && !(bool)wb.Saved) said = "Excel에서 저장하지 않은 변경까지 포함해 읽었습니다.";
-            return Copy(wb);
+            return Take(wb);
         });
+        if (_depth > 0 && _books.ContainsKey(full)) _snaps[full] = snap; // only the hidden copy this command keeps: the user's own Excel may change meanwhile
         note = said;
-        return result;
+        return Build(snap);
     }
 
     /// <summary>Makes <paramref name="edits"/> (ExcelTemplate.Update's log, made on what <see cref="Read"/> returned) to the file through Excel and saves it,
     /// so the document encryption stays on. A copy the user has open in Excel is edited and saved in place (they see the changes); otherwise a hidden Excel does it.</summary>
     public static void Apply(string path, System.Collections.Generic.IReadOnlyList<ExcelEdit> edits) => With(path, readOnly: false, (wb, open) =>
     {
+        _snaps.Remove(Path.GetFullPath(path)); // the file changes: the next read asks Excel again
         // every call crosses into Excel's process: no repaint, events or recalculation per edit (the user's open window repaints once at the end)
         dynamic app = wb.Application;
         bool screen = true, events = true; object? calc = null;
@@ -90,9 +100,22 @@ internal static class ExcelCom
         {
             try { if (calc != null) app.Calculation = calc; app.EnableEvents = events; app.ScreenUpdating = screen; } catch (COMException) { }
         }
-        wb.Save();
+        // the copy this command keeps (Begin..End) is saved once, by SaveKept or End: AGVEXCEL's update and its marks each saved the encrypted file (seconds each)
+        if (DeferSave && _depth > 0 && _books.ContainsKey(Path.GetFullPath(path))) _dirty.Add(Path.GetFullPath(path));
+        else wb.Save();
         return 0;
     });
+
+    /// <summary>AGVEXCEL only, between its Begin and End: Apply on the kept copy does not save; the command calls SaveKept once at the end. Every other
+    /// caller (AGVINPUT's save button, AGVMODEL's marks) saves at once, so what the window or the message says was saved is on disk.</summary>
+    public static bool DeferSave;
+
+    /// <summary>Saves what Apply changed in the copies this command keeps. Throws like a save does; End also saves what is left, without throwing.</summary>
+    public static void SaveKept()
+    {
+        foreach (var f in new System.Collections.Generic.List<string>(_dirty))
+            if (_books.TryGetValue(f, out var b)) { using (PluginLog.Time("Excel 저장")) ((dynamic)b).Save(); _dirty.Remove(f); }
+    }
 
     static object Cell(string v) => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var num) ? num : (object)v;
 
@@ -228,28 +251,42 @@ internal static class ExcelCom
         return app;
     }
 
-    static XLWorkbook Copy(dynamic wb)
+    // what one read took from Excel: each sheet's name, the top-left of its used range and its values (one COM call per sheet)
+    sealed class Snapshot
     {
-        var result = ExcelReader.NewWorkbook();
+        public readonly System.Collections.Generic.List<(string Name, int Top, int Left, object? Values)> Sheets = new();
+    }
+
+    static Snapshot Take(dynamic wb)
+    {
+        var snap = new Snapshot();
         foreach (dynamic sheet in wb.Worksheets)
         {
-            var ws = result.AddWorksheet((string)sheet.Name);
-            object? used = sheet.UsedRange.Value2;
-            if (used == null) continue;
-            if (used is object[,] cells)
+            dynamic used = sheet.UsedRange;
+            snap.Sheets.Add(((string)sheet.Name, (int)used.Row, (int)used.Column, (object?)used.Value2));
+        }
+        return snap;
+    }
+
+    static XLWorkbook Build(Snapshot snap)
+    {
+        var result = ExcelReader.NewWorkbook();
+        foreach (var (name, top, left, values) in snap.Sheets)
+        {
+            var ws = result.AddWorksheet(name);
+            if (values is object[,] cells)
             {
                 int r0 = cells.GetLowerBound(0), c0 = cells.GetLowerBound(1);
-                dynamic start = sheet.UsedRange;
-                int top = (int)start.Row, left = (int)start.Column;
                 for (int r = 0; r < cells.GetLength(0); r++)
                     for (int c = 0; c < cells.GetLength(1); c++)
-                        Put(ws.Cell(top + r, left + c), cells[r0 + r, c0 + c]);
+                    {
+                        var v = cells[r0 + r, c0 + c];
+                        // an empty cell is not made at all: a used range stretched by formatting held thousands, and making each cost seconds per read
+                        if (v == null || v is string e && e.Length == 0) continue;
+                        Put(ws.Cell(top + r, left + c), v);
+                    }
             }
-            else
-            {
-                dynamic start = sheet.UsedRange;
-                Put(ws.Cell((int)start.Row, (int)start.Column), used);
-            }
+            else if (values != null) Put(ws.Cell(top, left), values);
         }
         return result;
     }
