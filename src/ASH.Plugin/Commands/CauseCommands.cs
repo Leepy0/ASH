@@ -143,6 +143,7 @@ public sealed class CauseCommands
         {
             Say(ed, cmd + " 오류: " + ex.Message);
             PluginLog.Write(cmd, ex);
+            IssueCommands.OfferError(cmd, ex);
         }
     }
 

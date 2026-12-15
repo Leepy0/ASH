@@ -43,6 +43,7 @@ public sealed class LayerColorCommands
             ed.WriteMessage($"\nAGVLAYERCOLOR 오류: {ex.Message}");
             PluginLog.Write("AGVLAYERCOLOR failed", ex);
             PaletteStatus.Set($"AGVLAYERCOLOR 오류: {ex.Message}");
+            IssueCommands.OfferError("AGVLAYERCOLOR", ex);
         }
     }
 }

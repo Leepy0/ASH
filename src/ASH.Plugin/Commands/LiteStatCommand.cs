@@ -27,6 +27,7 @@ public sealed class LiteStatCommand
         {
             doc.Editor.WriteMessage($"\nAGVLITESTAT 오류: {ex.GetType().Name}: {ex.Message}");
             PluginLog.Write("AGVLITESTAT failed", ex);
+            IssueCommands.OfferError("AGVLITESTAT", ex);
         }
     }
 

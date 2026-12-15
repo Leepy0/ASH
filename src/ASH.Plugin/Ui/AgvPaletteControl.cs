@@ -137,6 +137,7 @@ public sealed class AgvPaletteControl : UserControl
         // icon-only: the header fits the 260 px minimum width
         var update = IconButton(GlyphKind.Update, "업데이트 (AGVUPDATE)", "AGVUPDATE");
         var notice = IconButton(GlyphKind.Notice, "공지 (AGVNOTICE)", "AGVNOTICE");
+        var issue = IconButton(GlyphKind.Issue, "이슈 보내기 (AGVISSUE)", "AGVISSUE");
         bool unseen = false;
         notice.Paint += (o, e) =>
         {
@@ -149,14 +150,15 @@ public sealed class AgvPaletteControl : UserControl
         PaletteStatus.NoticeMark = on => OnUi(() => { unseen = on; notice.Invalidate(); });
         PaletteStatus.NoticeMark(PaletteStatus.NoticeUnseen);
         _tip.SetToolTip(name, "도면");
-        header.Controls.AddRange(new Control[] { title, name, notice, update });
+        header.Controls.AddRange(new Control[] { title, name, issue, notice, update });
         header.Layout += (o, e) =>
         {
             int pad = Theme.Px(12), s = header.Height - Theme.Px(8);
             update.SetBounds(header.Width - Theme.Px(4) - s, Theme.Px(4), s, s);
             notice.SetBounds(update.Left - Theme.Px(4) - s, Theme.Px(4), s, s);
+            issue.SetBounds(notice.Left - Theme.Px(4) - s, Theme.Px(4), s, s);
             title.Location = new Point(pad, (header.Height - title.Height) / 2);
-            name.SetBounds(title.Right + Theme.Px(8), (header.Height - name.Height) / 2, Math.Max(0, notice.Left - Theme.Px(8) - title.Right - Theme.Px(8)), name.Height);
+            name.SetBounds(title.Right + Theme.Px(8), (header.Height - name.Height) / 2, Math.Max(0, issue.Left - Theme.Px(8) - title.Right - Theme.Px(8)), name.Height);
         };
         header.Paint += (o, e) => { using var p = new Pen(Theme.Line); e.Graphics.DrawLine(p, 0, header.Height - 1, header.Width, header.Height - 1); };
         return header;
