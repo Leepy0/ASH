@@ -282,7 +282,8 @@ public sealed class PathCommands
         XData.WritePath(e, x?.Name ?? "?" + e.Handle, x?.Reversed ?? false, kind, tr);
     }
 
-    // Type brush: pick the type once, then click paths one after another; each click is committed at once (Esc keeps the clicks so far). Enter or Esc ends.
+    // Type brush: pick the type once, then click a path or drag a window/crossing box over many, again and again; each pick is committed at once
+    // (Esc keeps the picks so far). Non-path objects in the pick are skipped. Enter or Esc ends.
     [CommandMethod("AGVPBRUSH")]
     public void AgvPBrush()
     {
@@ -293,16 +294,32 @@ public sealed class PathCommands
         int n = 0;
         while (true)
         {
-            var r = Ed.GetEntity(new PromptEntityOptions($"\n{label}(으)로 바꿀 경로 클릭 (Enter 끝)") { AllowNone = true });
-            if (r.Status != PromptStatus.OK) break;
+            // no selection filter: a filtered-out click would end the pick like Enter and stop the brush; non-paths are skipped below instead.
+            // SingleOnly: one click or one box ends the pick, so the change shows at once without an extra Enter
+            var r = Ed.GetSelection(new PromptSelectionOptions
+            {
+                MessageForAdding = $"\n{label}(으)로 바꿀 경로 클릭 또는 범위 선택 (Enter 끝)",
+                SingleOnly = true,
+                RejectObjectsOnLockedLayers = true,
+            });
+            if (r.Status != PromptStatus.OK || r.Value == null) break;
+            var ids = r.Value.GetObjectIds();
+            if (ids.Length == 0) continue;
             Run(Doc, "AGVPBRUSH", (db, tr) =>
             {
-                var e = (Entity)tr.GetObject(r.ObjectId, OpenMode.ForRead);
-                if (!Conventions.PathLayers.Any(l => DrawingReader.Eq(e.Layer, l))) { Ed.WriteMessage("\n경로가 아닙니다."); return false; }
-                e.UpgradeOpen();
-                SetKind(e, kind, tr);
-                ArrowScope = new List<string> { e.Handle.ToString() };
-                FinalStatus = $"종류 붓: {label} {++n}개";
+                var changed = new List<string>();
+                foreach (var id in ids)
+                {
+                    if (tr.GetObject(id, OpenMode.ForRead) is not Entity e || e.IsErased) continue;
+                    if (!Conventions.PathLayers.Any(l => DrawingReader.Eq(e.Layer, l))) continue;
+                    e.UpgradeOpen();
+                    SetKind(e, kind, tr);
+                    changed.Add(e.Handle.ToString());
+                }
+                if (changed.Count == 0) { Ed.WriteMessage(ids.Length == 1 ? "\n경로가 아닙니다." : "\n범위 안에 경로가 없습니다."); return false; }
+                n += changed.Count;
+                ArrowScope = changed;
+                FinalStatus = $"종류 붓: {label} {n}개";
                 return true;
             });
         }
