@@ -20,6 +20,8 @@ public sealed class PluginEntry : IExtensionApplication
         catch (System.Exception ex) { PluginLog.Write("session watch failed", ex); }
         try { HookRibbon(); }
         catch (System.Exception ex) { Debug.WriteLine("ASH ribbon: " + ex); PluginLog.Write("ribbon hook failed", ex); } // never throw from Initialize
+        try { Ui.MainThread.Hook(); }
+        catch (System.Exception ex) { PluginLog.Write("main thread hook failed", ex); }
         try { Ui.BusyPopup.Hook(); }
         catch (System.Exception ex) { PluginLog.Write("busy popup hook failed", ex); }
         try { SaveCheck.Hook(); }
