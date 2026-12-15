@@ -27,6 +27,16 @@ public class PackageManifestTests
     public void Bad_runner_manifest_is_rejected(string product, string version, string file, string sha, long size)
         => Assert.Throws<InvalidDataException>(() => PackageManifest.ParseRunner(J(product, version, file, sha, size)));
 
+    // ASH→LSH move: the new product and file names are read too, but never a mix of runner and server
+    [Theory]
+    [InlineData("LSH.Runner", "LSH-Runner-0.6.0-win-x64.zip")]
+    [InlineData("ASH.Runner", "LSH-Runner-0.6.0-win-x64.zip")]
+    [InlineData("LSH.Runner", "ASH-Runner-0.6.0-win-x64.zip")]
+    public void Lsh_runner_names_parse(string product, string file) => Assert.Equal(file, PackageManifest.ParseRunner(J(product, "0.6.0", file)).File);
+
+    [Fact] public void Lsh_server_product_is_not_a_runner()
+        => Assert.Throws<InvalidDataException>(() => PackageManifest.ParseRunner(J("LSH.Server", "0.6.0", "LSH-Runner-0.6.0-win-x64.zip")));
+
     [Fact] public void Not_json_is_rejected() => Assert.Throws<InvalidDataException>(() => PackageManifest.ParseRunner(Encoding.UTF8.GetBytes("<html>")));
 
     [Theory]

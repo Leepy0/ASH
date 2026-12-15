@@ -25,7 +25,7 @@ public sealed record SendChoice
 
     public static void SaveJob(string dir, string jobId, DateTime? sentAt = null)
     {
-        var path = Path.Combine(dir, JobFileName);
+        var path = ASH.Core.Settings.ProjectFiles.Pick(dir, JobFileName);
         var second = sentAt?.ToString("o", CultureInfo.InvariantCulture) ?? (File.Exists(path) ? JobLines(path).Skip(1).FirstOrDefault() ?? "" : PickedOnly);
         File.WriteAllText(path, jobId.Trim() + (second.Length == 0 ? "" : "\n" + second));
     }
@@ -34,22 +34,22 @@ public sealed record SendChoice
     private static List<string> JobLines(string path) =>
         File.Exists(path) ? File.ReadAllLines(path).Select(l => l.Trim()).Where(l => l.Length > 0).ToList() : new List<string>();
 
-    public static string? LoadJob(string dir) => JobLines(Path.Combine(dir, JobFileName)).FirstOrDefault();
+    public static string? LoadJob(string dir) => JobLines(ASH.Core.Settings.ProjectFiles.Pick(dir, JobFileName)).FirstOrDefault();
 
     /// <summary>A job there was really sent from here: a send time, or a one-line file from before the time was written (those were all sends).</summary>
     public static bool JobSent(string dir)
     {
-        var lines = JobLines(Path.Combine(dir, JobFileName));
+        var lines = JobLines(ASH.Core.Settings.ProjectFiles.Pick(dir, JobFileName));
         return lines.Count > 0 && (lines.Count == 1 || lines[1] != PickedOnly);
     }
 
     /// <summary>The send time on the second line; null when there is none or it does not read.</summary>
     public static DateTime? LoadJobSentAt(string dir) =>
-        DateTime.TryParse(JobLines(Path.Combine(dir, JobFileName)).Skip(1).FirstOrDefault(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t) ? t : null;
+        DateTime.TryParse(JobLines(ASH.Core.Settings.ProjectFiles.Pick(dir, JobFileName)).Skip(1).FirstOrDefault(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t) ? t : null;
 
     public static SendChoice? Load(string dir)
     {
-        var path = Path.Combine(dir, FileName);
+        var path = ASH.Core.Settings.ProjectFiles.Pick(dir, FileName);
         if (!File.Exists(path)) return null;
         var v = new Dictionary<string, string>();
         foreach (var line in File.ReadAllLines(path))
@@ -64,7 +64,7 @@ public sealed record SendChoice
     public void Save(string dir)
     {
         static string One(string s) => s.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
-        File.WriteAllLines(Path.Combine(dir, FileName), new[]
+        File.WriteAllLines(ASH.Core.Settings.ProjectFiles.Pick(dir, FileName), new[]
         {
             "AnalysisId\t" + One(AnalysisId), "PlanId\t" + One(PlanId), "AnalysisName\t" + One(AnalysisName), "PlanName\t" + One(PlanName),
         });

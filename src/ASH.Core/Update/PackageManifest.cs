@@ -16,6 +16,9 @@ public sealed class PackageManifest
     public const string ServerProduct = "ASH.Server", RunnerProduct = "ASH.Runner";
     public const string ServerManifestName = "ASH.Server.json", ServerSignatureName = "ASH.Server.json.sig";
     public const string RunnerManifestName = "ASH.Runner.json", RunnerSignatureName = "ASH.Runner.json.sig";
+    /// <summary>ASH→LSH move: names to look for, new first; the signature is &lt;name&gt;.sig. Both product names are accepted.</summary>
+    public static readonly string[] ServerManifestNames = { "LSH.Server.json", ServerManifestName };
+    public static readonly string[] RunnerManifestNames = { "LSH.Runner.json", RunnerManifestName };
 
     [DataMember(Name = "product", Order = 0)] public string Product { get; set; } = "";
     [DataMember(Name = "version", Order = 1)] public string Version { get; set; } = "";
@@ -24,8 +27,8 @@ public sealed class PackageManifest
     [DataMember(Name = "sha256", Order = 3)] public string Sha256 { get; set; } = "";
     [DataMember(Name = "size", Order = 4)] public long Size { get; set; }
 
-    private static readonly Regex ServerFile = new Regex(@"^ASH-Server-[0-9A-Za-z.+-]+-win-x64\.zip\z", RegexOptions.CultureInvariant);
-    private static readonly Regex RunnerFile = new Regex(@"^ASH-Runner-[0-9A-Za-z.+-]+-win-x64\.zip\z", RegexOptions.CultureInvariant);
+    private static readonly Regex ServerFile = new Regex(@"^(ASH|LSH)-Server-[0-9A-Za-z.+-]+-win-x64\.zip\z", RegexOptions.CultureInvariant);
+    private static readonly Regex RunnerFile = new Regex(@"^(ASH|LSH)-Runner-[0-9A-Za-z.+-]+-win-x64\.zip\z", RegexOptions.CultureInvariant);
     private static readonly Regex Sha256Pattern = new Regex(@"^[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
     private static readonly DataContractJsonSerializer Serializer = new DataContractJsonSerializer(typeof(PackageManifest));
 
@@ -51,7 +54,7 @@ public sealed class PackageManifest
         }
         if (m == null) throw new InvalidDataException(product + " 배포 정보가 비어 있습니다.");
         m.Product ??= ""; m.Version ??= ""; m.File ??= ""; m.Sha256 ??= "";
-        if (m.Product != product) throw new InvalidDataException($"배포 정보의 product가 {product}가 아닙니다: {m.Product}");
+        if (m.Product != product && m.Product != "LSH" + product.Substring(3)) throw new InvalidDataException($"배포 정보의 product가 {product}가 아닙니다: {m.Product}");
         if (!SemVersion.TryParse(m.Version, out _)) throw new InvalidDataException(product + " 배포 정보의 version이 올바르지 않습니다: " + m.Version);
         if (!fileRule.IsMatch(m.File)) throw new InvalidDataException(product + " 배포 정보의 file 이름이 올바르지 않습니다: " + m.File);
         if (!Sha256Pattern.IsMatch(m.Sha256)) throw new InvalidDataException(product + " 배포 정보의 sha256은 소문자 hex 64자여야 합니다.");

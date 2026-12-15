@@ -24,6 +24,27 @@ public static class Conventions
     public const string LayerPathGap = "AGV_PATH_GAP";
     /// <summary>3D asset block name for a kind (ASH.Core.Layout.AssetKinds): ASH_3D_ROBOT_L ...</summary>
     public const string Asset3dBlockPrefix = "ASH_3D_";
+    /// <summary>ASH→LSH move: block prefixes read (new first). New blocks still get <see cref="Asset3dBlockPrefix"/> until every PC reads both.</summary>
+    public static readonly string[] Asset3dBlockPrefixes = { "LSH_3D_", Asset3dBlockPrefix };
+
+    /// <summary>The asset kind of a 3D block name (LSH_3D_ROBOT_L or ASH_3D_ROBOT_L -> ROBOT_L), or null when it is not a known 3D asset block.</summary>
+    public static string? Asset3dKindOf(string name)
+    {
+        foreach (var p in Asset3dBlockPrefixes)
+            if (name.StartsWith(p, System.StringComparison.OrdinalIgnoreCase))
+            {
+                var k = name.Substring(p.Length).ToUpperInvariant();
+                return System.Array.IndexOf(ASH.Core.Layout.AssetKinds.Blocks, k) >= 0 ? k : null;
+            }
+        return null;
+    }
+
+    public static bool IsAsset3dBlockName(string name)
+    {
+        foreach (var p in Asset3dBlockPrefixes)
+            if (name.StartsWith(p, System.StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
     public const string CpBlockName = "AGV_CP";
     public const string StationBlockName = "AGV_STATION";
     public const string BlockBlockName = "AGV_BLOCK";

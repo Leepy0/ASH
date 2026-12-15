@@ -95,7 +95,12 @@ jobs:
         run: |
           function Fail($m) { Write-Host "::error title=릴리스 생성::$($m -replace '[\r\n]+',' ')"; exit 1 }
           $v = $env:VERSION
-          $files = "ASH-Setup-$v.exe","ASH.json","ASH.Server.json","ASH.Runner.json","ASH.Notes.json","ASH-Plugin-$v.zip","ASH-Runner-$v-win-x64.zip","ASH-Server-$v-win-x64.zip" | ForEach-Object { "dist\$_" }
+          # ASH→LSH 이름 이전: 같은 매니페스트를 LSH.* 이름으로도 올린다(바이트 동일). 새 버전은 LSH.*를 먼저, 예전 버전은 ASH.*를 찾는다
+          foreach ($m in "json","Server.json","Runner.json","Notes.json") {
+            if (Test-Path "dist\ASH.$m") { Copy-Item "dist\ASH.$m" "dist\LSH.$m" -Force }
+            if (Test-Path "dist\ASH.$m.sig") { Copy-Item "dist\ASH.$m.sig" "dist\LSH.$m.sig" -Force }
+          }
+          $files = "ASH-Setup-$v.exe","ASH.json","ASH.Server.json","ASH.Runner.json","ASH.Notes.json","LSH.json","LSH.Server.json","LSH.Runner.json","LSH.Notes.json","ASH-Plugin-$v.zip","ASH-Runner-$v-win-x64.zip","ASH-Server-$v-win-x64.zip" | ForEach-Object { "dist\$_" }
           $missing = $files | Where-Object { -not (Test-Path $_) }
           if ($missing) { Fail "자산 없음: $($missing -join ', ') / dist 내용: $((Get-ChildItem dist -Name) -join ', ')" }
           # 태그가 없으면 이 커밋에 만든다

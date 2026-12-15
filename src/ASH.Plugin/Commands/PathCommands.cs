@@ -688,7 +688,7 @@ public sealed class PathCommands
         if (!ExportCommands.TryLoadSettings(doc.Editor, out var s, out var dir)) return;
         var r = doc.Editor.GetDouble(new PromptDoubleOptions("\n방향표 길이 (m)") { DefaultValue = s.ArrowSize, UseDefaultValue = true, AllowNegative = false, AllowZero = false });
         if (r.Status != PromptStatus.OK) return;
-        if (Math.Abs(r.Value - s.ArrowSize) > 1e-12) SettingsFile.Save(s with { ArrowSize = r.Value }, Path.Combine(dir, ExportCommands.SettingsFileName));
+        if (Math.Abs(r.Value - s.ArrowSize) > 1e-12) SettingsFile.Save(s with { ArrowSize = r.Value }, ASH.Core.Settings.ProjectFiles.Pick(dir, ExportCommands.SettingsFileName));
         // Run reads the length back from the file, so the redraw below uses the new value
         Run(doc, "AGVARROW", (db, tr) => FullArrows = true, unitsPerMeter: UnitScale.FromSettings(s));
     }

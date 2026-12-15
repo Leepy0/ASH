@@ -85,6 +85,40 @@ public sealed class UpdateClientTests : IDisposable
         Assert.Null((await c.GetManifestAsync()).Sig);
     }
 
+    // ASH→LSH move: a new server answers /api/lsh/version; an old one only /api/ash/version
+    [Fact] public async Task GetManifest_Prefers_Lsh_Path_With_Its_Own_Sig()
+    {
+        var sig = new byte[] { 7 };
+        var f = new Fake { Fn = (r, _) => Task.FromResult(r.RequestUri!.AbsolutePath switch
+        {
+            "/api/lsh/version" => Ok(Json),
+            "/api/lsh/version.sig" => Ok(sig),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }) };
+        using var c = Client(f);
+        var got = await c.GetManifestAsync();
+        Assert.Equal(sig, got.Sig);
+        Assert.Equal("LSH.json", got.Name);
+    }
+
+    [Fact] public async Task GetManifest_Old_Server_Falls_Back_To_Ash_Path()
+    {
+        var f = new Fake { Fn = (r, _) => Task.FromResult(r.RequestUri!.AbsolutePath == "/api/ash/version" ? Ok(Json) : new HttpResponseMessage(HttpStatusCode.NotFound)) };
+        using var c = Client(f);
+        var got = await c.GetManifestAsync();
+        Assert.Equal(Json, got.Json);
+        Assert.Equal("ASH.json", got.Name);
+    }
+
+    [Fact] public void Manifest_Accepts_Lsh_Product_And_Setup_Name()
+    {
+        var setup = new byte[] { 1 };
+        var m = ReleaseManifest.Parse(new ReleaseManifest { Product = "LSH", Version = "0.40.0", File = "LSH-Setup-0.40.0.exe", Sha256 = Hex(setup), Size = 1 }.ToJson());
+        Assert.Equal(UpdateState.Available, UpdateCheck.Evaluate("0.39.0", m).State);
+        Assert.Equal(UpdateState.Incompatible, UpdateCheck.Evaluate("0.39.0", new ReleaseManifest { Product = "XYZ", Version = "0.40.0" }).State);
+        Assert.False(ReleaseManifest.IsValidFileName("XSH-Setup-0.40.0.exe"));
+    }
+
     [Fact] public async Task GetManifest_Server_Error_Propagates()
     {
         var f = new Fake { Fn = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)) };
