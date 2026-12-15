@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 
@@ -14,6 +15,13 @@ namespace ASH.Plugin;
 internal static class BundledAssemblies
 {
     private static bool _hooked;
+    private static readonly object _lock = new object();
+    private static readonly Dictionary<string, Assembly> _loaded = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The low-level packages ClosedXML, OpenXml and SixLabors.Fonts share. Loaded once at start on ZWCAD's main thread: the first AGVEXCEL after a
+    /// start failed with "System.Memory, Version=4.0.1.1 … 또는 여기에 종속되어 있는 파일" and the second worked, i.e. the first load of this chain (two threads
+    /// at once: the server list read runs beside the workbook) did not go through.</summary>
+    private static readonly string[] Preload = { "System.Runtime.CompilerServices.Unsafe", "System.Buffers", "System.Numerics.Vectors", "System.Memory" };
 
     public static void Hook()
     {
@@ -21,22 +29,38 @@ internal static class BundledAssemblies
         _hooked = true;
         var dir = Path.GetDirectoryName(typeof(BundledAssemblies).Assembly.Location);
         if (string.IsNullOrEmpty(dir)) return;
-        AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
+        AppDomain.CurrentDomain.AssemblyResolve += (sender, args) => Resolve(dir!, args.Name);
+        foreach (var name in Preload)
+            for (int attempt = 1; attempt <= 2; attempt++)
+                try { Resolve(dir!, name, throwOnError: true); break; }
+                catch (Exception ex) { PluginLog.Write($"preload {name} (attempt {attempt}) failed" + Fusion(ex), ex); }
+    }
+
+    // one at a time, and the same Assembly for the same simple name whoever asks: a second LoadFrom of a file that is being loaded, or a second copy, is
+    // what can fail a first use when two threads need the chain together
+    static Assembly? Resolve(string dir, string requested, bool throwOnError = false)
+    {
+        lock (_lock)
         {
             try
             {
-                var name = new AssemblyName(args.Name).Name;
+                var name = new AssemblyName(requested).Name;
                 if (string.IsNullOrEmpty(name)) return null;
+                if (_loaded.TryGetValue(name, out var have)) return have;
                 var path = Path.Combine(dir, name + ".dll");
                 if (!File.Exists(path)) return null;
-                PluginLog.Write("assembly " + args.Name + " -> " + path);
-                return Assembly.LoadFrom(path);
+                var a = Assembly.LoadFrom(path);
+                _loaded[name] = a;
+                PluginLog.Write("assembly " + requested + " -> " + path + " (" + a.GetName().Version + ")");
+                return a;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!throwOnError)
             {
-                PluginLog.Write("assembly resolve failed for " + args.Name, ex);
+                PluginLog.Write("assembly resolve failed for " + requested + Fusion(ex), ex);
                 return null;
             }
-        };
+        }
     }
+
+    static string Fusion(Exception ex) => ex is FileNotFoundException f && !string.IsNullOrEmpty(f.FusionLog) ? "\n" + f.FusionLog : ex is FileLoadException l && !string.IsNullOrEmpty(l.FusionLog) ? "\n" + l.FusionLog : "";
 }
