@@ -30,7 +30,7 @@ internal static class NextStepsPanel
     internal static void Update(string dwgPath, CoreLayout layout, bool hasTemplate, (int Errors, int Warnings)? counts = null)
     {
         if (!Wanted) return;
-        try { Apply(Compute(dwgPath, layout, hasTemplate, DrawingUnits.PerMeter, counts)); }
+        try { Apply(Compute(dwgPath, layout, hasTemplate, Cad.DrawingUnits.PerMeter, counts)); }
         catch (System.Exception ex) { PluginLog.Write("남은 일", ex); }
     }
 
