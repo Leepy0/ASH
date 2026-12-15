@@ -147,11 +147,13 @@ public sealed class ModelCommands
         {
             var input = LoadInput(ed, xlsx, dir);
             if (input == null) return false;
-            var diff = ExcelDrawingDiff.Compare(input, DrawingReader.Read(db, tr));
+            var drawing = DrawingReader.Read(db, tr);
+            var diff = ExcelDrawingDiff.Compare(input, drawing);
             foreach (var d in diff) ed.WriteMessage($"\n[{d.Kind}] {d.Finding.EntityId}: {d.Finding.Message}");
             ed.WriteMessage(diff.Count == 0 ? "\n엑셀과 도면이 일치합니다." : $"\n엑셀·도면 차이 {diff.Count}건");
             Ui.PaletteStatus.SetFindings(diff.Select(d => new Ui.FindingRow(d.Kind, d.Finding.EntityId ?? "", d.Finding.Message,
-                d.Finding.Where.X, d.Finding.Where.Y, !(d.Finding.Where.X == 0 && d.Finding.Where.Y == 0), warning: d.Finding.Code == FindingCode.InputWarning)).ToList());
+                d.Finding.Where.X, d.Finding.Where.Y, !(d.Finding.Where.X == 0 && d.Finding.Where.Y == 0), warning: d.Finding.Code == FindingCode.InputWarning,
+                handle: ObjectIndex.HandleOf(drawing, d.Finding.EntityId, d.Finding.Where))).ToList());
             Ui.PaletteStatus.Set(diff.Count == 0 ? "AGVEXCELDIFF: 일치" : $"AGVEXCELDIFF: 차이 {diff.Count}건");
             return false;
         }, refreshArrows: false);

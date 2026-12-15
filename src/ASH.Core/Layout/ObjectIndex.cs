@@ -55,6 +55,32 @@ public static class ObjectIndex
         return res;
     }
 
+    /// <summary>The drawing handle of the object a check finding names: the path, CP, block or conveyor called <paramref name="name"/>
+    /// (or the CP whose handle it is, as an unnamed CP's finding names it), the one nearest <paramref name="at"/> when the name is not unique.
+    /// Null when the finding names nothing or no object has the name.</summary>
+    public static string? HandleOf(Layout l, string? name, Point2 at)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var best = (Handle: (string?)null, Dist: double.MaxValue);
+        void Take(string id, double d) { if (id.Length > 0 && d < best.Dist) best = (id, d); }
+        foreach (var p in l.Paths)
+            if (p.Name == name) Take(p.Id, Near(p.Segments, at));
+        foreach (var c in l.Conveyors)
+            if (c.Name == name) Take(c.Id, Near(c.Segments, at));
+        foreach (var c in l.Cps)
+            if (c.Name == name || c.Name.Length == 0 && c.Id == name) Take(c.Id, c.Position.DistanceTo(at));
+        foreach (var b in l.Blocks)
+            if (b.Name == name)
+            {
+                double dx = Math.Max(0, Math.Max(b.Rect.Min.X - at.X, at.X - b.Rect.Max.X)), dy = Math.Max(0, Math.Max(b.Rect.Min.Y - at.Y, at.Y - b.Rect.Max.Y));
+                Take(b.Id, Math.Sqrt(dx * dx + dy * dy));
+            }
+        return best.Handle;
+    }
+
+    private static double Near(IReadOnlyList<Segment> segs, Point2 at) =>
+        segs.Count == 0 ? double.MaxValue : segs.Min(s => s.PointAt(s.DistanceAlong(at)).DistanceTo(at));
+
     /// <summary>In the category (or "전체") and, when text is given, the name or info contains it (case-insensitive).</summary>
     public static bool Matches(FoundObject o, string category, string? text)
     {

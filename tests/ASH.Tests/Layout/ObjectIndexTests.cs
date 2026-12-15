@@ -92,6 +92,21 @@ public class ObjectIndexTests
         Assert.Equal("traffic · - · CAP 1", all.Single(o => o.Name == "T001").Info);
     }
 
+    [Fact] public void HandleOf_finds_the_named_object_nearest_the_finding()
+    {
+        var a = L.Line("P001", 0, 0, 10, 0); a.Id = "H1";
+        var b = L.Line("P001", 0, 50, 10, 50); b.Id = "H2";             // duplicate name: the one at the spot
+        var l = L.Of(a, b);
+        l.Cps.Add(L.Cp("", 3, 3)); l.Cps[0].Id = "C9";                  // unnamed CP: its finding names it by handle
+        var blk = L.Block("B001", 20, 20, 30, 30); blk.Id = "K1"; l.Blocks.Add(blk);
+        Assert.Equal("H1", ObjectIndex.HandleOf(l, "P001", new Point2(0, 0)));
+        Assert.Equal("H2", ObjectIndex.HandleOf(l, "P001", new Point2(10, 50)));
+        Assert.Equal("C9", ObjectIndex.HandleOf(l, "C9", new Point2(3, 3)));
+        Assert.Equal("K1", ObjectIndex.HandleOf(l, "B001", new Point2(20, 20)));
+        Assert.Null(ObjectIndex.HandleOf(l, null, new Point2(0, 0)));    // a node finding names nothing
+        Assert.Null(ObjectIndex.HandleOf(l, "X", new Point2(0, 0)));
+    }
+
     [Fact] public void Every_finding_code_has_a_korean_label()
     {
         foreach (var code in Enum.GetValues(typeof(FindingCode)).Cast<FindingCode>())

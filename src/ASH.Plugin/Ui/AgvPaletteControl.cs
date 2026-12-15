@@ -301,7 +301,7 @@ public sealed class AgvPaletteControl : UserControl
     private Control ProblemList()
     {
         var list = new RowList(("구분", 64), ("대상", 56), ("내용", 120));
-        list.Picked += item => { if (item.Tag is FindingRow r && r.HasLocation) Navigator.Go(r.X, r.Y, null); };
+        list.Picked += item => { if (item.Tag is FindingRow r && (r.HasLocation || r.Handle != null)) Navigator.Go(r.X, r.Y, r.Handle, zoom: true, at: r.HasLocation); }; // zoom in on the spot and select the object it names
         PaletteStatus.Findings = rows => OnUi(() =>
         {
             list.BeginUpdate();
