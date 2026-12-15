@@ -56,6 +56,7 @@ internal static class ExcelCom
         if (_app == null && _books.Count == 0) return; // this command never started Excel (a plain file): nothing to close, and no finalizer wait (see Settle)
         try { SaveKept(); } catch (Exception ex) { PluginLog.Write("ExcelCom: saving the kept workbook failed", ex); }
         _dirty.Clear();
+        DeferSave = false;
         foreach (var b in _books.Values) try { ((dynamic)b).Close(false); } catch (COMException) { }
         try { _app?.Quit(); } catch (COMException) { }
         foreach (var o in new System.Collections.Generic.List<object?>(_books.Values) { _app })
@@ -100,10 +101,14 @@ internal static class ExcelCom
             try { if (calc != null) app.Calculation = calc; app.EnableEvents = events; app.ScreenUpdating = screen; } catch (COMException) { }
         }
         // the copy this command keeps (Begin..End) is saved once, by SaveKept or End: AGVEXCEL's update and its marks each saved the encrypted file (seconds each)
-        if (_depth > 0 && _books.ContainsKey(Path.GetFullPath(path))) _dirty.Add(Path.GetFullPath(path));
+        if (DeferSave && _depth > 0 && _books.ContainsKey(Path.GetFullPath(path))) _dirty.Add(Path.GetFullPath(path));
         else wb.Save();
         return 0;
     });
+
+    /// <summary>AGVEXCEL only, between its Begin and End: Apply on the kept copy does not save; the command calls SaveKept once at the end. Every other
+    /// caller (AGVINPUT's save button, AGVMODEL's marks) saves at once, so what the window or the message says was saved is on disk.</summary>
+    public static bool DeferSave;
 
     /// <summary>Saves what Apply changed in the copies this command keeps. Throws like a save does; End also saves what is left, without throwing.</summary>
     public static void SaveKept()

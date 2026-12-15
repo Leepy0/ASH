@@ -46,6 +46,7 @@ public sealed class ModelCommands
             if (mode == null) return;
             if (mode == "W" && !made && PathCommands.Keyword(ed, "\n입력한 내용이 모두 새 양식으로 바뀝니다(기존 파일은 백업). 덮어쓸까요? [Y/N] <N>", "N", "Y", "N") != "Y") return;
             ExcelCom.Begin(); // update, check and marks share one hidden Excel when the file is encrypted
+            ExcelCom.DeferSave = true; // and one save (SaveKept below); End turns it off
             if (mode != "O") // the file starts from what the drawing has now: group names, standby CPs, one route per load CP
             {
                 var doc = Application.DocumentManager.MdiActiveDocument;
