@@ -117,6 +117,7 @@ public sealed class ModelCommands
                 }
             }
             if (mode != "O" && cpNames != null) ValidateAndMark(ed, path, dir, cpNames); // red / orange cells for what the checks object to
+            ExcelCom.SaveKept(); // the update and the marks, saved once (a failure is reported below like any Excel error)
             ExcelCom.End(); // before the user's Excel opens the file below
             ed.WriteMessage(mode == "O" ? $"\n엑셀 입력 열기: {path}" : mode == "U" ? $"\n엑셀 입력 갱신: {path}" : $"\n엑셀 양식 생성: {path}");
             try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
