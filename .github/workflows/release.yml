@@ -1,7 +1,11 @@
-# 정식 릴리스: Windows 러너에서 빌드·테스트·서명 후 릴리스(태그 포함)를 만든다.
+# 정식 릴리스: Windows 러너에서 빌드·테스트 후 릴리스(태그 포함)를 만든다.
 # - main push: Directory.Build.props 버전의 릴리스가 없으면 만든다(있으면 건너뜀). 버전만 올려 push하면 릴리스된다.
 # - v* 태그 push: 그 태그로 만든다(태그와 버전이 같아야 함).
+# - 수동 실행(workflow_dispatch)에서 dry_run을 켜면 릴리스는 만들지 않고 빌드·테스트·패키징만 한다(CI 점검용, 어느 브랜치든).
 # 서명 없음: PC가 사내 서버의 매니페스트를 이 릴리스의 같은 파일(github.com)과 대조한다. Secret이 필요 없어 누가 push해도 릴리스된다.
+#
+# 시간 단축 구조: 테스트를 프레임워크·조각별 job으로 나눠 동시에 돌리고, 패키징도 따로 동시에 한다.
+# 릴리스는 모든 테스트 job과 패키징이 성공해야만 만든다(테스트를 빼지 않음: ASH.Tests net10/net48 전부 + ASH.Server.Tests).
 name: release
 
 on:
@@ -10,46 +14,134 @@ on:
     paths: ['Directory.Build.props', '.github/workflows/release.yml']
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '릴리스는 만들지 않고 빌드·테스트·패키징만'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  # 점검 실행(dry_run)은 실제 릴리스를 기다리게 하지 않는다
+  group: ${{ inputs.dry_run && format('release-dry-{0}', github.run_id) || 'release' }}
   cancel-in-progress: false
 
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
 jobs:
-  release:
-    runs-on: windows-latest
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.ver.outputs.skip }}
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          sparse-checkout: Directory.Build.props
+          sparse-checkout-cone-mode: false
 
       - name: 버전 확인
         id: ver
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           $v = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           $tag = "v$v"
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) { throw "태그 $env:GITHUB_REF_NAME 와 Directory.Build.props 버전 $tag 가 다릅니다" }
-          gh release view $tag 2>$null | Out-Null
-          $skip = ($LASTEXITCODE -eq 0)
-          if ($skip) { Write-Host "$tag 릴리스가 이미 있어 건너뜁니다" }
-          "VERSION=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          "TAG=$tag" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $skip = $false
+          if ($env:DRY_RUN -eq 'true') { Write-Host "점검 실행(dry_run): 릴리스는 만들지 않습니다" }
+          else {
+            gh release view $tag 2>$null | Out-Null
+            $skip = ($LASTEXITCODE -eq 0)
+            if ($skip) { Write-Host "$tag 릴리스가 이미 있어 건너뜁니다" }
+          }
+          "version=$v" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
           "skip=$($skip.ToString().ToLower())" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
           exit 0
 
+  test:
+    needs: prep
+    if: needs.prep.outputs.skip != 'true'
+    runs-on: windows-latest
+    name: test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 조각 필터는 '이 이름공간들' / '그 외 전부'로 짝을 지어 빠지는 테스트가 없게 한다
+          - name: core-net10
+            project: tests/ASH.Tests/ASH.Tests.csproj
+            framework: net10.0
+            filter: ''
+          - name: server-net10
+            project: tests/ASH.Server.Tests/ASH.Server.Tests.csproj
+            framework: net10.0
+            filter: ''
+          - name: core-net48-a
+            project: tests/ASH.Tests/ASH.Tests.csproj
+            framework: net48
+            filter: 'FullyQualifiedName~ASH.Tests.Runner.|FullyQualifiedName~ASH.Tests.Update.|FullyQualifiedName~ASH.Tests.Film.|FullyQualifiedName~ASH.Tests.Cel.|FullyQualifiedName~ASH.Tests.Layout.'
+          - name: core-net48-b
+            project: tests/ASH.Tests/ASH.Tests.csproj
+            framework: net48
+            filter: 'FullyQualifiedName!~ASH.Tests.Runner.&FullyQualifiedName!~ASH.Tests.Update.&FullyQualifiedName!~ASH.Tests.Film.&FullyQualifiedName!~ASH.Tests.Cel.&FullyQualifiedName!~ASH.Tests.Layout.'
+    steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/setup-dotnet@v4
-        if: steps.ver.outputs.skip != 'true'
         with:
           dotnet-version: '10.0.x'
 
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: 테스트
+        shell: pwsh
+        run: scripts/ci-test.ps1 -Project '${{ matrix.project }}' -Framework '${{ matrix.framework }}' -Filter '${{ matrix.filter }}' -Name '${{ matrix.name }}'
+
+      - name: 테스트 결과 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trx-${{ matrix.name }}
+          path: ${{ runner.temp }}/tr-${{ matrix.name }}/*.trx
+          retention-days: 14
+          if-no-files-found: ignore
+
+  package:
+    needs: prep
+    if: needs.prep.outputs.skip != 'true'
+    runs-on: windows-latest
+    env:
+      TAG: ${{ needs.prep.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
       - name: 릴리스 노트
-        if: steps.ver.outputs.skip != 'true'
         shell: pwsh
         run: |
           # 직전 태그 이후 커밋 제목 (chore·ci 제외)
@@ -60,50 +152,50 @@ jobs:
           [IO.File]::WriteAllText("$env:RUNNER_TEMP\notes.txt", $msg)
           exit 0
 
-      - name: 빌드·테스트
-        if: steps.ver.outputs.skip != 'true'
-        # build-release.ps1은 Windows PowerShell 5.1 전용(ReflectionOnlyLoad 사용)
+      - name: 빌드·패키징
+        # build-release.ps1은 Windows PowerShell 5.1 전용(ReflectionOnlyLoad 사용). 테스트는 test job들이 한다
         shell: powershell
         run: |
-          try { scripts\build-release.ps1 -Notes "$env:RUNNER_TEMP\notes.txt" }
+          try { scripts\build-release.ps1 -Notes "$env:RUNNER_TEMP\notes.txt" -SkipTests }
           catch { Write-Host "::error title=build-release::$($_.Exception.Message -replace '[\r\n]+',' ')"; exit 1 }
+          Copy-Item "$env:RUNNER_TEMP\notes.txt" dist\_notes.txt
 
-      - name: 실패한 테스트 표시
-        if: failure() && steps.ver.outputs.skip != 'true'
-        shell: pwsh
-        run: |
-          # 빌드 결과로 테스트를 다시 돌려 실패 항목을 annotation으로 남긴다
-          dotnet test ASH.sln -c Release --no-build -nologo -v q --logger "trx" --results-directory "$env:RUNNER_TEMP\tr" | Out-Null
-          $n = 0
-          foreach ($f in Get-ChildItem "$env:RUNNER_TEMP\tr\*.trx" -ErrorAction SilentlyContinue) {
-            [xml]$x = Get-Content $f -Raw
-            foreach ($r in $x.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' }) {
-              $msg = ([string]$r.Output.ErrorInfo.Message) -replace '[\r\n]+', ' '
-              if ($msg.Length -gt 400) { $msg = $msg.Substring(0, 400) }
-              Write-Host "::error title=테스트 실패::$($r.testName) — $msg"
-              if (++$n -ge 20) { break }
-            }
-          }
-          if ($n -eq 0) { Write-Host "::warning title=테스트::다시 돌렸을 때는 실패한 테스트가 없습니다(간헐 실패 가능)" }
-          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
+          compression-level: 0
+
+  release:
+    needs: [prep, test, package]
+    if: needs.prep.outputs.skip != 'true' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
 
       - name: 릴리스 생성
-        if: steps.ver.outputs.skip != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prep.outputs.version }}
+          TAG: ${{ needs.prep.outputs.tag }}
         run: |
           function Fail($m) { Write-Host "::error title=릴리스 생성::$($m -replace '[\r\n]+',' ')"; exit 1 }
           $v = $env:VERSION
           # ASH→LSH 이름 이전: 같은 매니페스트를 LSH.* 이름으로도 올린다(바이트 동일). 새 버전은 LSH.*를 먼저, 예전 버전은 ASH.*를 찾는다
           foreach ($m in "json","Server.json","Runner.json","Notes.json") {
-            if (Test-Path "dist\ASH.$m") { Copy-Item "dist\ASH.$m" "dist\LSH.$m" -Force }
-            if (Test-Path "dist\ASH.$m.sig") { Copy-Item "dist\ASH.$m.sig" "dist\LSH.$m.sig" -Force }
+            if (Test-Path "dist/ASH.$m") { Copy-Item "dist/ASH.$m" "dist/LSH.$m" -Force }
+            if (Test-Path "dist/ASH.$m.sig") { Copy-Item "dist/ASH.$m.sig" "dist/LSH.$m.sig" -Force }
           }
-          $files = "ASH-Setup-$v.exe","ASH.json","ASH.Server.json","ASH.Runner.json","ASH.Notes.json","LSH.json","LSH.Server.json","LSH.Runner.json","LSH.Notes.json","ASH-Plugin-$v.zip","ASH-Runner-$v-win-x64.zip","ASH-Server-$v-win-x64.zip" | ForEach-Object { "dist\$_" }
+          $files = "ASH-Setup-$v.exe","ASH.json","ASH.Server.json","ASH.Runner.json","ASH.Notes.json","LSH.json","LSH.Server.json","LSH.Runner.json","LSH.Notes.json","ASH-Plugin-$v.zip","ASH-Runner-$v-win-x64.zip","ASH-Server-$v-win-x64.zip" | ForEach-Object { "dist/$_" }
           $missing = $files | Where-Object { -not (Test-Path $_) }
           if ($missing) { Fail "자산 없음: $($missing -join ', ') / dist 내용: $((Get-ChildItem dist -Name) -join ', ')" }
           # 태그가 없으면 이 커밋에 만든다
-          $out = gh release create $env:TAG @files --target $env:GITHUB_SHA --title $env:TAG --notes-file "$env:RUNNER_TEMP\notes.txt" 2>&1
+          $out = gh release create $env:TAG @files --target $env:GITHUB_SHA --title $env:TAG --notes-file dist/_notes.txt 2>&1
           if ($LASTEXITCODE) { Fail "gh release create 실패(exit $LASTEXITCODE): $($out -join ' ')" }
           Write-Host $out
