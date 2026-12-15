@@ -36,7 +36,7 @@ internal static class PluginLog
         private readonly string _label;
         private readonly System.Diagnostics.Stopwatch _sw = System.Diagnostics.Stopwatch.StartNew();
         private bool _done;
-        public Timing(string label) { _label = label; }
+        public Timing(string label) { _label = label; Ui.BusyPopup.Step(System.Text.RegularExpressions.Regex.Replace(label, @"^(AGV|LSH)[A-Z0-9]*\s+", "")); } // the "작업 중" window shows the step
         public void Dispose() { if (_done) return; _done = true; Write($"시간 {_label}: {_sw.ElapsedMilliseconds} ms"); }
     }
 }

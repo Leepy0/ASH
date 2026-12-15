@@ -436,7 +436,11 @@ public sealed class AgvPaletteControl : UserControl
     private Control RouteList()
     {
         var list = new RowList(("자재", 110), ("그룹", 90));
-        var info = Theme.Words("", Theme.Note, Theme.Muted);
+        var info = Theme.Words("새로고침을 누르면 엑셀에서 자재를 읽습니다", Theme.Note, Theme.Muted);
+        var refresh = Theme.Normal("엑셀 새로고침", GlyphKind.Excel);
+        refresh.Height = Theme.H(32, Theme.Body);
+        _tip.SetToolTip(refresh, "엑셀 입력에서 자재 목록을 다시 읽음 (AGVROUTE)");
+        refresh.Click += (o, e) => RouteRequest.Go(RouteRequest.Kind.List);
         var clear = Theme.Normal("루트 지우기", GlyphKind.Erase);
         clear.Height = Theme.H(32, Theme.Body);
         _tip.SetToolTip(clear, "루트 지우기 (AGVROUTE)");
@@ -451,11 +455,12 @@ public sealed class AgvPaletteControl : UserControl
             list.EndUpdate();
             info.Text = items == null ? "입력 파일 없음" : items.Count == 0 ? "자재 없음" : $"자재 {items.Count}";
         });
-        Action cleared = () => OnUi(() => { list.Items.Clear(); info.Text = ""; });
+        Action cleared = () => OnUi(() => { list.Items.Clear(); info.Text = "새로고침을 누르면 엑셀에서 자재를 읽습니다"; });
         PaletteStatus.Cleared += cleared;
         Disposed += (o, e) => PaletteStatus.Cleared -= cleared;
-        _lists.Opened += i => { if (i == ListArea.Routes) RouteRequest.Go(RouteRequest.Kind.List); }; // the workbook may have changed since the last visit
+        // opening the tab reads nothing (Excel through company encryption takes seconds): the list stays as the last read left it, 새로고침 reads again
         var top = new Rows { Dock = DockStyle.Top };
+        top.Add(Theme.Px(4), refresh);
         top.Add(Theme.Px(4), clear);
         top.Add(0, info);
         return Stack(top, list);
