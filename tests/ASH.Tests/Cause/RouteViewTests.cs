@@ -87,6 +87,40 @@ public class RouteViewTests
     }
 
     [Fact]
+    public void Cp_On_A_Junction_Leaves_And_Arrives_Through_Any_Path_There()
+    {
+        // one-way paths meet at A (0,0): a spur runs out of A to the north-west and is listed first, so A projects onto the spur's start;
+        // the main line runs A→B→C. B (50,0) sits where the main line is split, and projects onto the incoming one-way piece's end.
+        // (FEED runs into B from the north and is listed before MAIN1)
+        var l = L.Of(L.Line("SPUR", 0, 0, -50, 50), L.Line("FEED", 50, 50, 50, 0), L.Line("MAIN1", 0, 0, 50, 0), L.Line("MAIN2", 50, 0, 100, 0));
+        l.Cps.Add(L.Cp("A", 0, 0)); l.Cps.Add(L.Cp("B", 50, 0));
+        var leg = Assert.Single(RouteView.Build(l, Input(), "M7")!.Legs);
+        Assert.Null(leg.Problem);
+        Assert.Equal(50, leg.Distance!.Value, 6);
+        Assert.Equal(new Point2(0, 0), leg.Points[0]); Assert.Equal(new Point2(50, 0), leg.Points.Last());
+    }
+
+    [Fact]
+    public void Cp_Just_Off_A_Junction_Still_Counts_As_On_It()
+    {
+        // drawn 2 cm from the node: the CP still uses the node (within 0.05 m), not only the one-way spur it projects onto
+        var l = L.Of(L.Line("SPUR", 0, 0, -50, 50), L.Line("MAIN", 0, 0, 50, 0));
+        l.Cps.Add(L.Cp("A", -0.014, 0.014)); l.Cps.Add(L.Cp("B", 50, 0));
+        var leg = Assert.Single(RouteView.Build(l, Input(), "M7")!.Legs);
+        Assert.Null(leg.Problem);
+        Assert.Equal(50, leg.Distance!.Value, 1);
+    }
+
+    [Fact]
+    public void Cp_Mid_Path_Still_Cannot_Go_Against_A_One_Way_Path()
+    {
+        // 1 m from the junction is no longer on it: going back to the junction runs against the one-way spur
+        var l = L.Of(L.Line("SPUR", 0, 0, -50, 50), L.Line("MAIN", 0, 0, 50, 0));
+        l.Cps.Add(L.Cp("A", -0.71, 0.71)); l.Cps.Add(L.Cp("B", 50, 0));
+        Assert.Equal("A→B 도달 불가", Assert.Single(RouteView.Build(l, Input(), "M7")!.Legs).Problem);
+    }
+
+    [Fact]
     public void Missing_Cp_And_Unknown_Material()
     {
         var p = Input(); p.Routes[0] = new Route("M7", "A", "Z", null, null, null, 0);

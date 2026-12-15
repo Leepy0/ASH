@@ -13,6 +13,7 @@ public static class DetourCauses
     const double MinRatio = 1.8, MinExtra = 30, SevereRatio = 3; // directed / undirected, metres more than undirected
     const double GapReach = 0.5;                                  // path ends this close but not joined count as a broken joint
     const double MinGain = 0.10;                                  // a flipped path must also cut this share of all legs' directed distance (and MinExtra metres)
+    const double NodeReach = 50;                                  // in tolerances (0.05 m): a CP this close to a path end stands on that end's node
 
     public static IEnumerable<CauseItem> Find(CauseContext c) =>
         ByMaterial(c).GroupBy(x => x.Item.Where).Select(g => g.First().Item);
@@ -100,7 +101,9 @@ public static class DetourCauses
 
     sealed record Suspect(string Text, string Fix, double X, double Y, string[] Refs, LayoutPath? Rev = null); // Rev = the path traversed against its direction
     sealed record Leg(double Directed, double Undirected, List<Suspect> Suspects);
-    sealed record Cp(LayoutPath Path, double Dist);
+    // AtStart / AtEnd: the CP stands on that end's node (a junction CP projects onto just one of the paths that meet there,
+    // so it may leave or reach the node through any of them, not only along the path it projected onto)
+    sealed record Cp(LayoutPath Path, double Dist, bool AtStart, bool AtEnd);
 
     // path graph of one layout: a node per path end (PathGraph merges ends within tolerance); directed edges follow the drawing order,
     // two-way paths both ways; the undirected search also uses every path backwards and bridges near-miss ends (Path null)
@@ -145,7 +148,9 @@ public static class DetourCauses
             if (!cps.TryGetValue(name, out var cp))
             {
                 var pos = l.Cps.FirstOrDefault(x => x.Name == name)?.Position;
-                cps[name] = cp = pos != null && LayoutChecker.Project(l, pos.Value) is { } pr ? new Cp(pr.Path, pr.Dist) : null;
+                double reach = NodeReach * l.Tolerance;
+                cps[name] = cp = pos != null && LayoutChecker.Project(l, pos.Value) is { } pr
+                    ? new Cp(pr.Path, pr.Dist, pr.Dist <= reach, pr.Path.Length - pr.Dist <= reach) : null;
             }
             return cp;
         }
@@ -159,7 +164,7 @@ public static class DetourCauses
             var q = new SortedSet<(double, int)>();
             void Seed(int n, double v, int edge) { if (v < d[n]) { d[n] = v; prev[n] = (-1, edge); q.Add((v, n)); } }
             Seed(nodeOf[(cp.Path, false)], cp.Path.Length - cp.Dist, -1);
-            if (!directed || cp.Path.IsTwoWay) Seed(nodeOf[(cp.Path, true)], cp.Dist, -2); // -2: left backward along the CP's own path
+            if (!directed || cp.Path.IsTwoWay || cp.AtStart) Seed(nodeOf[(cp.Path, true)], cp.Dist, -2); // -2: left backward along the CP's own path
             while (q.Count > 0)
             {
                 var (dv, u) = q.Min; q.Remove(q.Min);
@@ -179,7 +184,7 @@ public static class DetourCauses
         {
             var d = Run(from, a, directed).D;
             double fwd = d[nodeOf[(b.Path, true)]] + b.Dist;
-            double bwd = directed && !b.Path.IsTwoWay ? double.PositiveInfinity : d[nodeOf[(b.Path, false)]] + b.Path.Length - b.Dist;
+            double bwd = directed && !b.Path.IsTwoWay && !b.AtEnd ? double.PositiveInfinity : d[nodeOf[(b.Path, false)]] + b.Path.Length - b.Dist;
             double best = Math.Min(fwd, bwd);
             via = 0; back = bwd < fwd;
             if (a.Path == b.Path && (b.Dist >= a.Dist || !directed || a.Path.IsTwoWay))
@@ -233,11 +238,11 @@ public static class DetourCauses
                 // walk the undirected route back from the target: paths run against their direction, bridged gaps
                 var prev = Run(from, a, false).P;
                 int n = nodeOf[(b.Path, !back)];
-                if (back && !b.Path.IsTwoWay) sus.Add(Against(b.Path));
+                if (back && !b.Path.IsTwoWay && !b.AtEnd) sus.Add(Against(b.Path));
                 for (int guard = nodes.Count; guard-- > 0;)
                 {
                     var (u, k) = prev[n];
-                    if (u < 0) { if (k == -2 && !a.Path.IsTwoWay) sus.Add(Against(a.Path)); break; }
+                    if (u < 0) { if (k == -2 && !a.Path.IsTwoWay && !a.AtStart) sus.Add(Against(a.Path)); break; }
                     var e = und[u][k];
                     if (e.Path == null) sus.Add(Gap(u, n, e.Mid));
                     else if (!e.Fwd && !e.Path.IsTwoWay) sus.Add(Against(e.Path));
