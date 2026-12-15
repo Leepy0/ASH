@@ -20,7 +20,7 @@ function Invoke-Test([string]$filter, [string]$log, [switch]$NoBuild) {
     if ($filter) { $a += @('--filter', $filter) }
     if ($NoBuild) { $a += '--no-build' }
     Write-Host "dotnet $($a -join ' ')"
-    & dotnet @a
+    & dotnet @a | Out-Host
     return $LASTEXITCODE
 }
 
@@ -43,6 +43,13 @@ function Read-Trx([string]$path) {
 }
 
 function Write-Summary($rows, [string]$wall) {
+    # 로그에도 남긴다(요약 화면 없이 API로 로그만 볼 때)
+    Write-Host "::group::느린 테스트·클래스 ($Name, 걸린 시간 $wall)"
+    foreach ($r in $rows | Sort-Object Seconds -Descending | Select-Object -First 30) { Write-Host ('  {0,7:N1}s  {1}' -f $r.Seconds, $r.Test) }
+    foreach ($g in $rows | Group-Object Class | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Count = $_.Count; Sum = ($_.Group | Measure-Object Seconds -Sum).Sum } } | Sort-Object Sum -Descending | Select-Object -First 30) {
+        Write-Host ('  {0,7:N1}s  {1,4}개  {2}' -f $g.Sum, $g.Count, $g.Name)
+    }
+    Write-Host "::endgroup::"
     if (-not $env:GITHUB_STEP_SUMMARY) { return }
     $sb = [Text.StringBuilder]::new()
     $pass = @($rows | Where-Object Outcome -eq 'Passed').Count
