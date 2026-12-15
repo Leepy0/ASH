@@ -53,10 +53,10 @@ internal static class ExcelCom
     public static void End()
     {
         if (_depth == 0 || --_depth > 0) return;
+        DeferSave = false; // also when this command never started Excel: the next command (AGVINPUT's save button) must save at once
         if (_app == null && _books.Count == 0) return; // this command never started Excel (a plain file): nothing to close, and no finalizer wait (see Settle)
         try { SaveKept(); } catch (Exception ex) { PluginLog.Write("ExcelCom: saving the kept workbook failed", ex); }
         _dirty.Clear();
-        DeferSave = false;
         foreach (var b in _books.Values) try { ((dynamic)b).Close(false); } catch (COMException) { }
         try { _app?.Quit(); } catch (COMException) { }
         foreach (var o in new System.Collections.Generic.List<object?>(_books.Values) { _app })
