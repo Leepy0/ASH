@@ -9,10 +9,13 @@ using ZwApp = ZwSoft.ZwCAD.ApplicationServices.Application;
 
 namespace ASH.Plugin.Ui;
 
-/// <summary>"ASH" ribbon tab built from <see cref="RibbonPlan"/> (the palette's steps, design 2026-11-13 §6). Idempotent: safe to call on every ComponentManager.ItemInitialized.</summary>
+/// <summary>The two LSH ribbon tabs built from <see cref="RibbonPlan"/> (the palette's groups, design 2026-12-15 option A). Idempotent: safe to call on every ComponentManager.ItemInitialized.</summary>
 public static class AgvRibbon
 {
+    /// <summary>The layout tab keeps the old single tab's id; the run tab is new.</summary>
     public const string TabId = "ASH_TAB";
+    public const string RunTabId = "ASH_TAB_RUN";
+    private static readonly string[] TabIds = { TabId, RunTabId };
 
     // the split buttons' choices, to tick the current type/kind when the palette or the ribbon changes it
     private static readonly List<(RibbonButton Button, RibbonChoice Choice)> _choices = new List<(RibbonButton, RibbonChoice)>();
@@ -29,9 +32,13 @@ public static class AgvRibbon
         _choices.Clear();
         _paint.Clear();
         _iconColor = Theme.RibbonIcon(ReadColorTheme());
-        var tab = new RibbonTab { Title = "LSH", Id = TabId };
-        foreach (var p in RibbonPlan.Build()) tab.Panels.Add(Panel(p));
-        ribbon.Tabs.Add(tab);
+        var plan = RibbonPlan.Build();
+        for (int t = 0; t < TabIds.Length; t++)
+        {
+            var tab = new RibbonTab { Title = RibbonPlan.TabTitles[t], Id = TabIds[t] };
+            foreach (var p in plan.Where(p => p.Tab == t)) tab.Panels.Add(Panel(p));
+            ribbon.Tabs.Add(tab);
+        }
         if (!_listening)
         {
             _listening = true;
@@ -63,8 +70,12 @@ public static class AgvRibbon
     public static void Remove()
     {
         var ribbon = ComponentManager.Ribbon;
-        var tab = ribbon == null ? null : Find(ribbon);
-        if (tab != null) ribbon!.Tabs.Remove(tab);
+        if (ribbon == null) return;
+        foreach (var id in TabIds)
+        {
+            var tab = Find(ribbon, id);
+            if (tab != null) ribbon.Tabs.Remove(tab);
+        }
     }
 
     /// <summary>Builds if needed and brings the tab to front. False when there is no ribbon yet.</summary>
@@ -78,9 +89,9 @@ public static class AgvRibbon
         return true;
     }
 
-    private static RibbonTab? Find(RibbonControl ribbon)
+    private static RibbonTab? Find(RibbonControl ribbon, string id = TabId)
     {
-        foreach (var t in ribbon.Tabs) if (t.Id == TabId) return t;
+        foreach (var t in ribbon.Tabs) if (t.Id == id) return t;
         return null;
     }
 

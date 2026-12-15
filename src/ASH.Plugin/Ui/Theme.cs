@@ -91,6 +91,10 @@ public static class Theme
     }
 
     /// <summary>CP type / view mode cell: 32 high, 12; <see cref="FlatButton.Selected"/> = thick border, bold text and a check.</summary>
+    /// <summary>A tool cell: the glyph above short words (two lines at most), five side by side in the 레이아웃 group.</summary>
+    public static FlatButton Tool(string text, GlyphKind glyph) =>
+        new FlatButton(FlatKind.Tool, text, glyph) { Height = Px(6) + Px(20) + Px(2) + 2 * TextRenderer.MeasureText("가Ag", Note).Height + Px(4) };
+
     public static FlatButton KindCell(string text, GlyphKind? glyph) => new FlatButton(FlatKind.Kind, text, glyph) { Height = H(32, Body) };
 
     /// <summary>The "남은 일" line: soft face, dotted-circle mark, 28 high, a chevron.</summary>
@@ -210,7 +214,7 @@ public static class Theme
         new Label { Text = text, Font = Base, ForeColor = Muted, AutoSize = true, Margin = new Padding(2, 6, 0, 2) };
 }
 
-public enum FlatKind { Primary, Normal, Menu, Kind, Todo }
+public enum FlatKind { Primary, Normal, Menu, Kind, Todo, Tool }
 
 /// <summary>One owner-drawn palette button (rounded face, glyph, text, optional chevron or check). Keyboard: Space/Enter click it.</summary>
 public sealed class FlatButton : Control
@@ -226,7 +230,7 @@ public sealed class FlatButton : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         TabStop = true;
         Cursor = Cursors.Hand;
-        Font = kind == FlatKind.Primary ? Theme.Strong : kind == FlatKind.Kind || kind == FlatKind.Todo ? Theme.Body : Theme.Button;
+        Font = kind == FlatKind.Primary ? Theme.Strong : kind == FlatKind.Kind || kind == FlatKind.Todo ? Theme.Body : kind == FlatKind.Tool ? Theme.Note : Theme.Button;
         if (glyph is GlyphKind g) _glyph = Glyphs.Draw(g, Theme.Px(kind == FlatKind.Kind ? 16 : 20), kind == FlatKind.Primary ? Color.White : Theme.Icon);
         AccessibleRole = AccessibleRole.PushButton;
     }
@@ -241,7 +245,7 @@ public sealed class FlatButton : Control
     /// <summary>True when the words fit beside the glyph at <paramref name="width"/> (always, without a glyph).</summary>
     public bool FitsWithGlyph(int width)
     {
-        if (_glyph == null) return true;
+        if (_glyph == null || _kind == FlatKind.Tool) return true; // a tool cell puts its words under the glyph
         int pad = Theme.Px(8), x = pad + (_kind == FlatKind.Todo ? Theme.Px(16) + pad : 0) + _glyph.Width + pad;
         int tail = _kind == FlatKind.Menu || _kind == FlatKind.Todo || _selected ? Theme.Px(16) + pad : 0;
         var font = _selected ? (_kind == FlatKind.Kind ? Theme.BodyBold : Theme.Strong) : Font;
@@ -289,6 +293,14 @@ public sealed class FlatButton : Control
 
         int pad = Theme.Px(8), x = pad;
         var fore = _kind == FlatKind.Primary ? Color.White : Theme.Text;
+        if (_kind == FlatKind.Tool)
+        {
+            int top = Theme.Px(6);
+            if (_glyph != null) { g.DrawImage(_glyph, (Width - _glyph.Width) / 2, top, _glyph.Width, _glyph.Height); top += _glyph.Height + Theme.Px(2); }
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(Theme.Px(2), top, Math.Max(0, Width - Theme.Px(4)), Height - top - Theme.Px(2)), fore,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            return;
+        }
         if (_kind == FlatKind.Todo)
         {
             var m = new Rectangle(x, 0, Theme.Px(16), Height);
