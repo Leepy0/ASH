@@ -811,6 +811,7 @@ public sealed class PathCommands
             doc.Editor.WriteMessage($"\n{cmd} 오류: {ex.GetType().Name}: {ex.Message}");
             PluginLog.Write(cmd + " failed", ex);
             Ui.PaletteStatus.Set($"{cmd} 오류: {ex.Message}");
+            IssueCommands.OfferError(cmd, ex);
         }
         finally
         {

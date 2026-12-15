@@ -15,7 +15,9 @@ public sealed class PluginEntry : IExtensionApplication
     public void Initialize()
     {
         BundledAssemblies.Hook(); // first: nothing else may load a dependency before this
-        PluginLog.Write("Initialize " + typeof(PluginEntry).Assembly.Location);
+        PluginLog.Write("Initialize " + typeof(PluginEntry).Assembly.Location + " (LSH " + Commands.IssueCommands.Version() + ")");
+        try { Diagnostics.SessionWatch.Start(Commands.IssueCommands.Version()); HookQuit(); }
+        catch (System.Exception ex) { PluginLog.Write("session watch failed", ex); }
         try { HookRibbon(); }
         catch (System.Exception ex) { Debug.WriteLine("ASH ribbon: " + ex); PluginLog.Write("ribbon hook failed", ex); } // never throw from Initialize
         try { Ui.BusyPopup.Hook(); }
@@ -30,6 +32,8 @@ public sealed class PluginEntry : IExtensionApplication
 
     public void Terminate()
     {
+        try { Diagnostics.SessionWatch.Stop(); } // a normal close: the next start asks nothing
+        catch (System.Exception ex) { Debug.WriteLine("ASH session: " + ex); }
         try { SaveCheck.Unhook(); }
         catch (System.Exception ex) { Debug.WriteLine("ASH save check: " + ex); }
         try { Commands.PathCommands.UnhookDocuments(); }
@@ -38,6 +42,19 @@ public sealed class PluginEntry : IExtensionApplication
         catch (System.Exception ex) { Debug.WriteLine("ASH ribbon: " + ex); }
         try { StopUpdateCheck(); }
         catch (System.Exception ex) { Debug.WriteLine("ASH update: " + ex); }
+    }
+
+    // the first idle after start asks about a killed last run (a normal close removes the marker in Terminate or at process exit)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void HookQuit()
+    {
+        if (Diagnostics.SessionWatch.Leftover != null) ZwApp.Idle += OnFirstIdle;
+    }
+
+    private static void OnFirstIdle(object sender, System.EventArgs e)
+    {
+        ZwApp.Idle -= OnFirstIdle;
+        Commands.IssueCommands.OfferLeftover();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

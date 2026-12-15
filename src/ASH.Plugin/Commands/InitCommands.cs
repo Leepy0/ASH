@@ -50,6 +50,8 @@ public sealed class InitCommands
         {
             ed.WriteMessage($"\nAGVINIT 오류: {ex.Message}");
             Ui.PaletteStatus.Set($"AGVINIT 오류: {ex.Message}");
+            PluginLog.Write("AGVINIT failed", ex);
+            IssueCommands.OfferError("AGVINIT", ex);
         }
     }
 

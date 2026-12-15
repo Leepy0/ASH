@@ -46,11 +46,29 @@ internal static class BusyPopup
 
     static void Watch(Document d)
     {
-        d.CommandWillStart += (s, e) => { if (Ours(e.GlobalCommandName)) Begin(PaletteStatus.NameOf(e.GlobalCommandName.ToUpperInvariant())); };
-        CommandEventHandler end = (s, e) => { if (Ours(e.GlobalCommandName)) End(); };
-        d.CommandEnded += end;
-        d.CommandCancelled += end;
-        d.CommandFailed += end;
+        d.CommandWillStart += (s, e) =>
+        {
+            if (!Ours(e.GlobalCommandName)) return;
+            var cmd = e.GlobalCommandName.ToUpperInvariant();
+            if (_depth == 0) Diagnostics.SessionWatch.CommandStarted(cmd, DrawingName(d)); // what was running if ZWCAD has to be killed
+            PluginLog.Write("명령 시작 " + cmd);
+            Begin(PaletteStatus.NameOf(cmd));
+        };
+        CommandEventHandler Ended(string how) => (s, e) =>
+        {
+            if (!Ours(e.GlobalCommandName)) return;
+            PluginLog.Write("명령 " + how + " " + e.GlobalCommandName.ToUpperInvariant());
+            End();
+            if (_depth == 0) Diagnostics.SessionWatch.CommandEnded();
+        };
+        d.CommandEnded += Ended("끝");
+        d.CommandCancelled += Ended("취소");
+        d.CommandFailed += Ended("실패");
+    }
+
+    static string DrawingName(Document d)
+    {
+        try { return System.IO.Path.GetFileName(d.Name); } catch (Exception) { return ""; }
     }
 
     static bool Ours(string? cmd) => cmd != null && (cmd.StartsWith("AGV", StringComparison.OrdinalIgnoreCase) || cmd.StartsWith("LSH", StringComparison.OrdinalIgnoreCase));
@@ -79,7 +97,11 @@ internal static class BusyPopup
     }
 
     /// <summary>What the command is doing now, e.g. "엑셀로 읽기" (every PluginLog.Time label passes through here).</summary>
-    public static void Step(string text) { if (_active) _step = text; }
+    public static void Step(string text)
+    {
+        if (_active) _step = text;
+        Diagnostics.SessionWatch.Step(text);
+    }
 
     static void EnsureThread()
     {

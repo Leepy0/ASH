@@ -113,6 +113,8 @@ public static class CommandTable
         List("문제", 0), List("찾기", 1), List("그룹", 2), List("루트", 3), List("원인", 4),
         new(StepAsh, "공지", GlyphKind.Notice, "AGVNOTICE", CmdRole.Secondary),
         new(StepAsh, "업데이트", GlyphKind.Update, "AGVUPDATE", CmdRole.Secondary),
+        // GitHub new-issue page filled from plugin.log (IssueCommands)
+        new(StepAsh, "이슈 보내기", GlyphKind.Issue, "AGVISSUE", CmdRole.Secondary),
     };
 
     private static CmdItem List(string text, int index) => new(StepAsh, text, GlyphKind.List, "", CmdRole.Menu, "목록") { Run = () => AgvPalette.OpenList(index) };

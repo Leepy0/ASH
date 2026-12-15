@@ -79,6 +79,7 @@ public sealed class InputCommands
             ed.WriteMessage($"\nAGVINPUT 오류: {ex.GetType().Name}: {ex.Message}");
             PluginLog.Write("AGVINPUT failed", ex);
             PaletteStatus.Set("AGVINPUT 오류: " + ex.Message);
+            IssueCommands.OfferError("AGVINPUT", ex);
         }
     }
 

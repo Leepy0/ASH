@@ -21,7 +21,7 @@ public enum GlyphKind
     Excel, Input, ExcelDiff,
     Send, Job, Model, Run, ResultUp, Cause, CauseJob, Erase,
     Cube, Wall, ConvName, ConvUse,
-    Palette, List, Notice, NoticeNew, Update,
+    Palette, List, Notice, NoticeNew, Update, Issue,
 }
 
 /// <summary>Tabler Icons (MIT, third_party/tabler-icons) outline paths, embedded at build time, stroked 2/24 wide with round ends like the originals.</summary>
@@ -43,7 +43,7 @@ public static class Glyphs
         [GlyphKind.Send] = "cloud-upload", [GlyphKind.Job] = "external-link", [GlyphKind.Model] = "building-factory-2", [GlyphKind.Run] = "player-play",
         [GlyphKind.ResultUp] = "file-upload", [GlyphKind.Cause] = "zoom-question", [GlyphKind.CauseJob] = "list-search", [GlyphKind.Erase] = "eraser",
         [GlyphKind.Cube] = "cube-3d-sphere", [GlyphKind.Wall] = "wall", [GlyphKind.ConvName] = "tag", [GlyphKind.ConvUse] = "target-arrow",
-        [GlyphKind.Palette] = "layout-sidebar", [GlyphKind.List] = "list", [GlyphKind.Notice] = "bell", [GlyphKind.NoticeNew] = "bell", [GlyphKind.Update] = "refresh",
+        [GlyphKind.Palette] = "layout-sidebar", [GlyphKind.List] = "list", [GlyphKind.Notice] = "bell", [GlyphKind.NoticeNew] = "bell", [GlyphKind.Update] = "refresh", [GlyphKind.Issue] = "bug",
     };
 
     private static readonly Dictionary<string, Geometry> Cache = new Dictionary<string, Geometry>();

@@ -7,7 +7,7 @@
 - 팔레트·리본 같은 아이콘. 리본은 화면 배율대로 그려 125\~150 %에서도 선명
 - 추가: SVG 복사 → `GlyphKind` 값과 `Glyphs` 대응표에 한 줄 → `PaletteHost.exe <out.txt> --ribbon` 의 아이콘 줄 `같음` 확인
 
-## 명령 → 아이콘 (52개 파일, GlyphKind 53개)
+## 명령 → 아이콘 (53개 파일, GlyphKind 54개)
 
 | 단계 | 명령 | GlyphKind | Tabler |
 |---|---|---|---|
@@ -63,3 +63,4 @@
 | ASH | 목록(문제·찾기·그룹·루트·원인) | List | `list` |
 | ASH | 공지 `AGVNOTICE` | Notice, NoticeNew(빨간 점) | `bell` |
 | ASH | 업데이트 `AGVUPDATE` | Update | `refresh` |
+| ASH | 이슈 보내기 `AGVISSUE` | Issue | `bug` |
