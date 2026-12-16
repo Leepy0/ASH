@@ -55,7 +55,7 @@ public class FileRoutesTests
         var a = an.CreateAnalysis("라인A", ""); var p = an.CreatePlan(a.Id, "안1", "");
         env.Store.Update(id, j => { j.AnalysisId = a.Id; j.PlanId = p.Id; j.Version = 3; });
         using var za = new ZipArchive(await env.Http.GetStreamAsync($"/jobs/{id}/files/continue.zip"));
-        Assert.Equal(new[] { "README.txt", "ash.settings.tsv", "input.xlsx", "layout.dwg" }, za.Entries.Select(e => e.FullName).OrderBy(x => x, StringComparer.Ordinal));
+        Assert.Equal(new[] { "README.txt", "input.xlsx", "layout.dwg", "lsh.settings.tsv" }, za.Entries.Select(e => e.FullName).OrderBy(x => x, StringComparer.Ordinal));
         string readme;
         using (var r = new StreamReader(za.GetEntry("README.txt")!.Open())) readme = r.ReadToEnd();
         Assert.StartsWith("이 자료는 분석 라인A › 안 안1 v3.", readme.TrimStart('﻿'));

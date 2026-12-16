@@ -4,23 +4,27 @@ using System.Linq;
 
 namespace ASH.Core.Install;
 
-/// <param name="Kind">CopyFile (Value=source) | Unblock | RegString | RegDword (Value=decimal) | DeleteKey | DeleteDir | Warn (Value=message)</param>
+/// <param name="Kind">CopyFile (Value=source) | Unblock | RegString | RegDword (Value=decimal) | DeleteKey | DeleteDir | Warn (Value=message)
+/// | CleanupKey | CleanupDir (remove what an ASH-named install left; a failure is only logged)</param>
 public sealed record InstallStep(string Kind, string Target, string? Value);
 
 public static class InstallPlanner
 {
     /// <summary>
-    /// Everything the plugin needs at run time, copied side by side (ZWCAD loads ASH.Plugin.dll from there and resolves the rest from the same folder).
+    /// Everything the plugin needs at run time, copied side by side (ZWCAD loads LSH.Plugin.dll from there and resolves the rest from the same folder).
     /// Must equal the net48 output of ASH.Plugin: the Setup embeds exactly these (ASH.Installer.csproj) and build-release.ps1 fails when one is missing.
     /// ClosedXML and its dependencies are needed by AGVEXCEL / AGVMODEL.
     /// </summary>
     public static readonly string[] Files =
     {
-        "ASH.Plugin.dll", "ASH.Core.dll", "ClosedXML.dll", "DocumentFormat.OpenXml.dll", "ExcelNumberFormat.dll", "Irony.dll",
+        "LSH.Plugin.dll", "LSH.Core.dll", "ClosedXML.dll", "DocumentFormat.OpenXml.dll", "ExcelNumberFormat.dll", "Irony.dll",
         "SixLabors.Fonts.dll", "System.Buffers.dll", "System.IO.Packaging.dll", "System.Memory.dll", "System.Numerics.Vectors.dll",
         "System.Runtime.CompilerServices.Unsafe.dll", "XLParser.dll",
     };
     const string Description = "LSH - Logistics Simulation Helper";
+    /// <summary>Folder below the ZWCAD folder and the ZWCAD Applications key name. Before v0.40 both were "ASH" (<see cref="OldName"/>):
+    /// an install removes those (key always, folder when it can) so ZWCAD never loads the plugin twice; uninstall removes both.</summary>
+    public const string Name = "LSH", OldName = "ASH";
 
     /// <param name="reg">
     /// Enumerates language sub-keys for installs whose Language is empty, and checks that a known-language HKCU profile
@@ -28,8 +32,8 @@ public static class InstallPlanner
     /// empty-language installs get no registry steps (uninstall would leave keys behind).
     /// </param>
     /// <param name="installDirOverride">
-    /// Replaces "&lt;InstallDir&gt;\ASH" as the DLL folder (and LOADER path) for every target; meant for a single-install
-    /// re-plan when the ZWCAD folder is not writable (fallback %ProgramData%\ASH\&lt;ver&gt;).
+    /// Replaces "&lt;InstallDir&gt;\LSH" as the DLL folder (and LOADER path) for every target; meant for a single-install
+    /// re-plan when the ZWCAD folder is not writable (fallback %ProgramData%\LSH\&lt;ver&gt;).
     /// </param>
     /// <param name="supportedVersion">ZWCAD year the plugin is built for; a target with another known year gets a Warn and nothing else.</param>
     public static List<InstallStep> Plan(IEnumerable<ZwcadInstall> targets, string dllSourceDir, bool elevated, bool uninstall,
@@ -43,8 +47,11 @@ public static class InstallPlanner
                 warns.Add(new InstallStep("Warn", t.InstallDir, $"미지원 버전 건너뜀: ZWCAD {t.Version} (LSH는 ZWCAD {supportedVersion}용) {t.InstallDir}"));
             else list.Add(t);
         }
-        string AshDir(ZwcadInstall t) => installDirOverride?.TrimEnd('\\') ?? t.InstallDir.TrimEnd('\\') + @"\ASH";
-        var dirs = list.Select(AshDir).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        string LshDir(ZwcadInstall t) => installDirOverride?.TrimEnd('\\') ?? t.InstallDir.TrimEnd('\\') + "\\" + Name;
+        var dirs = list.Select(LshDir).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // with an override (ZWCAD folder not writable) nothing is touched below the ZWCAD folder; uninstall still tries it
+        var oldDirs = installDirOverride != null && !uninstall ? new List<string>()
+            : list.Select(t => t.InstallDir.TrimEnd('\\') + "\\" + OldName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var regs = new List<InstallStep>();
         var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         const string RunOnce = "ZWCAD를 한 번 실행한 뒤 다시 설치하세요.";
@@ -52,10 +59,12 @@ public static class InstallPlanner
         // profile: "Software\ZWSoft\ZWCAD\<real version key>\<lang>"
         void Register(string hive, ZwcadInstall t, string profile)
         {
-            var key = hive + "\\" + profile + @"\Applications\ASH";
+            var key = hive + "\\" + profile + @"\Applications\" + Name;
+            var oldKey = hive + "\\" + profile + @"\Applications\" + OldName;
             if (!seenKeys.Add(key)) return;
-            if (uninstall) { regs.Add(new InstallStep("DeleteKey", key, null)); return; }
-            var loader = AshDir(t) + @"\ASH.Plugin.dll";
+            if (uninstall) { regs.Add(new InstallStep("DeleteKey", key, null)); regs.Add(new InstallStep("DeleteKey", oldKey, null)); return; }
+            regs.Add(new InstallStep("CleanupKey", oldKey, null));
+            var loader = LshDir(t) + @"\LSH.Plugin.dll";
             regs.Add(new InstallStep("RegString", key + @"\LOADER", loader));
             regs.Add(new InstallStep("RegDword", key + @"\LOADCTRLS", "2"));
             regs.Add(new InstallStep("RegDword", key + @"\MANAGED", "1"));
@@ -90,11 +99,11 @@ public static class InstallPlanner
         }
 
         if (uninstall)
-            return regs.Concat(dirs.Select(d => new InstallStep("DeleteDir", d, null))).ToList();
+            return regs.Concat(dirs.Concat(oldDirs).Distinct(StringComparer.OrdinalIgnoreCase).Select(d => new InstallStep("DeleteDir", d, null))).ToList();
 
         var dests = dirs.SelectMany(d => Files.Select(f => (dest: d + "\\" + f, src: dllSourceDir.TrimEnd('\\') + "\\" + f))).ToList();
         return dests.Select(x => new InstallStep("CopyFile", x.dest, x.src))
             .Concat(dests.Select(x => new InstallStep("Unblock", x.dest, null)))
-            .Concat(regs).Concat(warns).ToList();
+            .Concat(regs).Concat(oldDirs.Select(d => new InstallStep("CleanupDir", d, null))).Concat(warns).ToList();
     }
 }

@@ -59,6 +59,15 @@ public sealed class StepExecutor
                     case "DeleteKey": { var i = s.Target.IndexOf('\\'); _reg.DeleteKey(s.Target.Substring(0, i), s.Target.Substring(i + 1)); _log("키 삭제: " + s.Target); break; }
                     case "DeleteDir": _files.DeleteDir(s.Target); _log("폴더 삭제: " + s.Target); break;
                     case "Warn": r.Warnings.Add(s.Value ?? ""); _log("경고: " + s.Value); break;
+                    // left by an ASH-named install (before v0.40): best effort, the next install tries again
+                    case "CleanupKey":
+                        try { var i = s.Target.IndexOf('\\'); _reg.DeleteKey(s.Target.Substring(0, i), s.Target.Substring(i + 1)); }
+                        catch (Exception e) { _log($"예전 등록 정리 못 함: {s.Target} — {e.Message}"); }
+                        break;
+                    case "CleanupDir":
+                        try { _files.DeleteDir(s.Target); }
+                        catch (Exception e) { _log($"예전 폴더 정리 못 함(ZWCAD를 닫은 뒤 다시 설치하면 지워짐): {s.Target} — {e.Message}"); }
+                        break;
                     default: throw new InvalidOperationException("알 수 없는 단계: " + s.Kind);
                 }
             }
@@ -74,7 +83,7 @@ public sealed class StepExecutor
 
     /// <summary>
     /// Installs one ZWCAD. When copying into "&lt;ZWCAD&gt;\ASH" is denied, re-plans with <paramref name="fallbackDir"/>
-    /// (e.g. %ProgramData%\ASH\&lt;ver&gt;) so the DLLs and LOADER point there instead.
+    /// (e.g. %ProgramData%\LSH\&lt;ver&gt;) so the DLLs and LOADER point there instead.
     /// </summary>
     public RunResult Install(ZwcadInstall t, string dllSourceDir, bool elevated, IRegistryReader reg, string fallbackDir, string? supportedVersion = null)
     {
@@ -86,15 +95,17 @@ public sealed class StepExecutor
         return r;
     }
 
-    /// <summary>Removes keys, "&lt;ZWCAD&gt;\ASH" and the fallback folders of every target; folder failures do not stop the rest.</summary>
-    public RunResult Uninstall(IList<ZwcadInstall> targets, bool elevated, IRegistryReader reg, Func<ZwcadInstall, string> fallbackDir)
+    /// <summary>Removes keys, "&lt;ZWCAD&gt;\LSH" (and the old \ASH) and the fallback folders of every target; folder failures do not stop the rest.</summary>
+    /// <param name="oldFallbackDir">the fallback folder an ASH-named install used (%ProgramData%\ASH\&lt;ver&gt;), removed too</param>
+    public RunResult Uninstall(IList<ZwcadInstall> targets, bool elevated, IRegistryReader reg, Func<ZwcadInstall, string> fallbackDir, Func<ZwcadInstall, string>? oldFallbackDir = null)
     {
         var steps = InstallPlanner.Plan(targets, "", elevated, true, reg)
-            .Concat(targets.Select(fallbackDir).Distinct(StringComparer.OrdinalIgnoreCase).Select(d => new InstallStep("DeleteDir", d, null)));
+            .Concat(targets.Select(fallbackDir).Concat(oldFallbackDir == null ? Enumerable.Empty<string>() : targets.Select(oldFallbackDir))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Select(d => new InstallStep("DeleteDir", d, null)));
         return Run(steps, continueOnDeleteDir: true);
     }
 
-    // "HKCU\Software\...\ASH\LOADER" -> ("HKCU", "Software\...\ASH", "LOADER")
+    // "HKCU\Software\...\LSH\LOADER" -> ("HKCU", "Software\...\ASH", "LOADER")
     static (string Hive, string Path, string Name) Split(string target)
     {
         int first = target.IndexOf('\\'), last = target.LastIndexOf('\\');

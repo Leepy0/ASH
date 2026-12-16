@@ -24,7 +24,7 @@ sealed class MainForm : Form
     {
         "ZWCAD를 완전히 종료한 뒤 다시 시작하세요.",
         "탭이 안 보이면 명령줄에 AGVRIBBON 또는 AGVPALETTE.",
-        "첫 사용: 도면 저장 → AGVINIT. mm 도면이면 ash.settings.tsv의 Scale을 0.001로.",
+        "첫 사용: 도면 저장 → AGVINIT. mm 도면이면 lsh.settings.tsv의 Scale을 0.001로.",
     };
     const string NotFound = "ZWCAD 설치를 찾지 못했습니다. 직접 지정을 누르세요.";
     const string KeepThis = " — 이 버전으로 설치할 수 있습니다";

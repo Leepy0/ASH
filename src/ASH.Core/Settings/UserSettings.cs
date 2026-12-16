@@ -7,22 +7,22 @@ using System.Text;
 namespace ASH.Core.Settings;
 
 /// <summary>
-/// Per-PC (not per-drawing) settings at %APPDATA%\ASH\ash.user.tsv, "key\tvalue" lines. Unknown keys are ignored.
+/// Per-PC (not per-drawing) settings at %APPDATA%\LSH\lsh.user.tsv (before v0.40 %APPDATA%\ASH\ash.user.tsv, still read until copied over), "key\tvalue" lines. Unknown keys are ignored.
 /// LayerColors = the ASH layer colours the user changed ("AGV_PATH=1;AGV_CP_STANDBY=30", see LayerColors), kept per PC, not per drawing.
 /// SaveCheck = the quiet layout check after every save (default on; a line "SaveCheck\t0" turns it off).
-/// SYSTEM deployments (no user profile to write to) keep ServerUrl in %ProgramData%\ASH\ash.machine.tsv instead; the user file wins when its ServerUrl is non-empty.
+/// SYSTEM deployments (no user profile to write to) keep ServerUrl in %ProgramData%\LSH\lsh.machine.tsv instead; the user file wins when its ServerUrl is non-empty.
 /// </summary>
 public sealed record UserSettings(string ServerUrl = "", double FilletRadiusM = 0, string LayerColors = "", bool SaveCheck = true)
 {
-    public const string FileName = "ash.user.tsv";
+    public const string FileName = "lsh.user.tsv";
 
-    /// <summary>&lt;appData&gt;\ASH\ash.user.tsv</summary>
-    public static string PathIn(string appData) => System.IO.Path.Combine(appData, "ASH", FileName);
+    /// <summary>&lt;appData&gt;\LSH\lsh.user.tsv</summary>
+    public static string PathIn(string appData) => System.IO.Path.Combine(AppFolders.UserDir(appData), FileName);
 
-    public const string MachineFileName = "ash.machine.tsv";
+    public const string MachineFileName = "lsh.machine.tsv";
 
-    /// <summary>%ProgramData%\ASH\ash.machine.tsv</summary>
-    public static string MachinePath => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ASH", MachineFileName);
+    /// <summary>%ProgramData%\LSH\lsh.machine.tsv</summary>
+    public static string MachinePath => System.IO.Path.Combine(AppFolders.MachineDir, MachineFileName);
 
     public static string DefaultPath => PathIn(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
 
@@ -40,6 +40,8 @@ public sealed record UserSettings(string ServerUrl = "", double FilletRadiusM = 
 
     static UserSettings Read(string path)
     {
+        // not copied over yet (a SYSTEM install, or the first start after the update): the pre-v0.40 file
+        if (!File.Exists(path) && AppFolders.Legacy(path) is { } old && File.Exists(old)) path = old;
         if (!File.Exists(path)) return new UserSettings();
         var kv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in File.ReadAllLines(path))

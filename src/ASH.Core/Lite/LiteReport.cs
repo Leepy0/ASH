@@ -25,7 +25,7 @@ public static class LiteReport
         Row("이동량 X", N(r.ShiftX));
         Row("이동량 Y", N(r.ShiftY));
         Row("설명", "경량 좌표 = 원본 좌표 - 이동량. 경량 도면의 범위: " + (r.Extents.IsEmpty ? "-" : $"({N(r.Extents.MinX)}, {N(r.Extents.MinY)}) ~ ({N(r.Extents.MaxX)}, {N(r.Extents.MaxY)})"));
-        Row("ash.settings.tsv에 넣을 값", "경량 도면에 그린 경로를 원본 도면 좌표 기준 모델로 만들 때(원본에서 Origin 0이었다면):");
+        Row("lsh.settings.tsv에 넣을 값", "경량 도면에 그린 경로를 원본 도면 좌표 기준 모델로 만들 때(원본에서 Origin 0이었다면):");
         Row("OriginX", N(-r.ShiftX));
         Row("OriginY", N(-r.ShiftY));
         Row("참고", "모델 좌표 = (도면 좌표 - Origin) x Scale. 원본에서 Origin (Ox, Oy)를 쓰던 프로젝트는 OriginX = Ox - 이동량 X, OriginY = Oy - 이동량 Y");
@@ -143,6 +143,6 @@ public static class LiteReport
     public static string Units(int insUnits)
     {
         string name = insUnits switch { 0 => "단위 없음(mm로 간주)", 1 => "inch", 2 => "feet", 4 => "mm", 5 => "cm", 6 => "m", 7 => "km", 10 => "yard", _ => "기타" };
-        return $"INSUNITS {insUnits} = {name}. 좌표는 배율을 바꾸지 않고 그대로 씁니다. ash.settings.tsv의 Scale = {UnitScale.FromInsUnits(insUnits).ToString("R", C)} (도면 1단위의 m). R12 DXF에는 단위 값이 없으므로 경량 도면 폴더의 ash.settings.tsv Scale도 이 값인지 확인하세요";
+        return $"INSUNITS {insUnits} = {name}. 좌표는 배율을 바꾸지 않고 그대로 씁니다. lsh.settings.tsv의 Scale = {UnitScale.FromInsUnits(insUnits).ToString("R", C)} (도면 1단위의 m). R12 DXF에는 단위 값이 없으므로 경량 도면 폴더의 lsh.settings.tsv Scale도 이 값인지 확인하세요";
     }
 }

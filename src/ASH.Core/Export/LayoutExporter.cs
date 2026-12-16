@@ -46,7 +46,7 @@ public static class LayoutExporter
         {
             double extentM = Math.Max(ends.Max(p => p.X) - ends.Min(p => p.X), ends.Max(p => p.Y) - ends.Min(p => p.Y)) * o.Scale;
             if (extentM > 5000 || (extentM > 0 && extentM < 0.5))
-                warnings.Add($"경로 전체 크기가 {extentM.ToString("0.###", CultureInfo.InvariantCulture)} m입니다. ash.settings.tsv의 Scale(도면 단위→m, mm 도면은 0.001)이 도면 단위와 맞는지 확인하세요.");
+                warnings.Add($"경로 전체 크기가 {extentM.ToString("0.###", CultureInfo.InvariantCulture)} m입니다. lsh.settings.tsv의 Scale(도면 단위→m, mm 도면은 0.001)이 도면 단위와 맞는지 확인하세요.");
         }
         foreach (var p in l.Paths) CheckName("path", p.Name);
         foreach (var c in l.Cps) CheckName("CP", c.Name);

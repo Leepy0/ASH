@@ -5,13 +5,13 @@ namespace ASH.Core.Settings;
 
 /// <summary>
 /// ASH→LSH name move for files kept beside a drawing (ash.settings.tsv, ash.job.txt, ash.send.tsv …).
-/// A file is read and written where it already is: lsh.* when that exists, else ash.*. A folder with neither gets
-/// <see cref="WriteNew"/>'s name (ash.* for now, so a PC that does not know lsh.* yet still finds it).
+/// lsh.* when that exists; an ash.* file alone is renamed to lsh.* on first use (kept as ash.* when the folder is read-only);
+/// a folder with neither gets lsh.* (<see cref="WriteNew"/>). v0.39 already reads lsh.*, so PCs sharing a folder keep finding it.
 /// </summary>
 public static class ProjectFiles
 {
-    /// <summary>Stage 1 of the move: new files keep the old name. Flipped once every PC reads both.</summary>
-    public static bool WriteNew => false;
+    /// <summary>Stage 2 of the move (v0.40): new files get the new name.</summary>
+    public static bool WriteNew => true;
 
     /// <summary>"ash.settings.tsv" -> "lsh.settings.tsv"; a name without the ash. prefix is returned as is.</summary>
     public static string NewName(string oldName) =>
@@ -23,6 +23,9 @@ public static class ProjectFiles
         var lsh = Path.Combine(dir, NewName(oldName));
         if (File.Exists(lsh)) return lsh;
         var ash = Path.Combine(dir, oldName);
-        return File.Exists(ash) || !WriteNew ? ash : lsh;
+        if (!File.Exists(ash)) return WriteNew ? lsh : ash;
+        if (!WriteNew) return ash;
+        try { File.Move(ash, lsh); return lsh; }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return ash; } // read-only share, or the file is open: use it where it is
     }
 }

@@ -1,4 +1,4 @@
-﻿# Release build -> dist/ASH-Setup-<Version>.exe (single exe, plugin DLLs embedded), dist/ASH-Plugin-<Version>.zip (manual NETLOAD)
+﻿# Release build -> dist/ASH-Setup-<Version>.exe (single exe, plugin DLLs embedded; also as LSH-Setup-<Version>.exe), dist/LSH-Plugin-<Version>.zip (manual NETLOAD)
 # and dist/ASH-Runner-<Version>-win-x64.zip (ash-run.exe, self-contained single file: no .NET install needed)
 # and dist/ASH-Server-<Version>-win-x64.zip (ASH.Server.exe self-contained single file + appsettings.json + README-server.txt + install-service.bat/uninstall-service.bat/install-film-helper.bat).
 # Version comes from <Version> in Directory.Build.props.
@@ -33,7 +33,7 @@ dotnet build "$root\ASH.sln" -c Release --no-incremental -nologo -v q
 if ($LASTEXITCODE) { throw "dotnet build failed (exit $LASTEXITCODE)" }
 $ashRelease = "$root\tools\AshRelease\bin\Release\net10.0\AshRelease.dll"
 if ($havePub) { # a stale or skipped compile would ship a plugin/server without the update key
-    foreach ($dll in "$root\src\ASH.Plugin\bin\Release\net48\ASH.Plugin.dll", "$root\src\ASH.Server\bin\Release\net10.0\ASH.Server.dll", "$root\src\ASH.Installer\bin\Release\net48\ASH.Installer.exe") {
+    foreach ($dll in "$root\src\ASH.Plugin\bin\Release\net48\LSH.Plugin.dll", "$root\src\ASH.Server\bin\Release\net10.0\ASH.Server.dll", "$root\src\ASH.Installer\bin\Release\net48\ASH.Installer.exe") {
         dotnet $ashRelease check-resource --dll $dll --name update-key.pub
         if ($LASTEXITCODE) { throw "$dll does not embed update-key.pub (stale build output?)" }
     }
@@ -65,6 +65,9 @@ foreach ($f in Get-ChildItem "$root\src\ASH.Plugin\bin\Release\net48\*.dll") {
     if ($LASTEXITCODE) { throw "ASH.Installer.exe does not embed $($f.Name): add it to InstallPlanner.Files and ASH.Installer.csproj" }
 }
 Copy-Item "$root\src\ASH.Installer\bin\Release\net48\ASH.Installer.exe" $exe -Force
+# LSH name move: the same Setup as LSH-Setup-<v>.exe for people downloading by hand. The manifests keep naming ASH-Setup-<v>.exe
+# (product "ASH") so PCs before v0.39, which only accept that name, still update automatically.
+Copy-Item $exe "$dist\LSH-Setup-$version.exe" -Force
 $manifest = "$dist\ASH.json"
 Remove-Item $manifest, "$manifest.sig" -Force -ErrorAction SilentlyContinue
 $manifestArgs = @('manifest', '--file', $exe, '--version', $version, '--min', $minSupported, '--out', $manifest)
@@ -78,7 +81,7 @@ if ($sign) {
     if ($LASTEXITCODE) { throw "signature does not verify against $pubKey (wrong signing key?)" }
 }
 $plugin = "$root\src\ASH.Plugin\bin\Release\net48"
-$zip = "$dist\ASH-Plugin-$version.zip"
+$zip = "$dist\LSH-Plugin-$version.zip"
 # every dll of the plugin output (ASH.Plugin, ASH.Core, ClosedXML and its dependencies): the plugin needs them next to it
 # Defender / the indexer often still hold the freshly built dlls for a moment: retry instead of leaving the zip out
 for ($try = 1; ; $try++) {

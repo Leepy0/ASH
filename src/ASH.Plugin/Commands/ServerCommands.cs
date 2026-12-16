@@ -146,8 +146,8 @@ public sealed class ServerCommands
         if (abort) { PaletteStatus.Set("AGVSEND: 취소"); return; }
         Say(ed, source ? "원본 패키지 만드는 중…" : "패키지 만드는 중…");
         // the factory drawing and its coordinate frame go along for the server's cut editor and videos; a DXF failure is only a warning
-        new ModelFrame(s.Units, s.Origin.X, s.Origin.Y, s.Scale).Write(Path.Combine(dir, ModelFrame.FileName));
-        using (PluginLog.Time("DXF 저장")) SaveDxf(ed, Path.Combine(dir, JobPackage.LocalDxf)); // own name: a drawing.dxf of the user's in this folder is left alone
+        new ModelFrame(s.Units, s.Origin.X, s.Origin.Y, s.Scale).Write(ASH.Core.Settings.ProjectFiles.Pick(dir, ModelFrame.FileName));
+        using (PluginLog.Time("DXF 저장")) SaveDxf(ed, ASH.Core.Settings.ProjectFiles.Pick(dir, JobPackage.LocalDxf)); // own name: a drawing.dxf of the user's in this folder is left alone
         IReadOnlyList<PackageFile> files;
         IReadOnlyList<PackageFile> Pack(string? dwgPath) => source ? JobPackage.CreateSource(dir, zip, dwgPath) : JobPackage.Create(dir, s.ModelName, zip, includeResults: results, dwgPath: dwgPath);
         try { using (PluginLog.Time("패키지 만들기")) files = Pack(dwg); }
@@ -235,7 +235,7 @@ public sealed class ServerCommands
             var modified = Convert.ToInt32(Application.GetSystemVariable("DBMOD")) != 0;
             if (modified)
             {
-                var ans = MessageBox.Show("도면에 저장하지 않은 변경이 있습니다. 저장하고 DWG를 함께 보낼까요?"+Environment.NewLine+"예: 저장 후 보내기 · 아니요: DWG 없이 보내기 · 취소: 보내지 않음", "ASH", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                var ans = MessageBox.Show("도면에 저장하지 않은 변경이 있습니다. 저장하고 DWG를 함께 보낼까요?"+Environment.NewLine+"예: 저장 후 보내기 · 아니요: DWG 없이 보내기 · 취소: 보내지 않음", "LSH", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (ans == DialogResult.Cancel) return (true, null);
                 if (ans != DialogResult.Yes) return (false, null);
                 { var db = Application.DocumentManager.MdiActiveDocument.Database; db.SaveAs(path, db.OriginalFileVersion); }

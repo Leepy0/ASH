@@ -87,14 +87,14 @@ New-EventLog -LogName Application -Source ASH.Server
 `.github/workflows/release.yml`이 Windows 러너에서 `build-release.ps1`(빌드·테스트)을 돌리고 정식 릴리스(태그 포함)를 만든다. 서명이 없어 Secret이 필요 없고 누가 push해도 된다.
 
 - 릴리스: `Directory.Build.props`의 `<Version>`을 올려 `main`에 push한다. 그 버전의 릴리스가 없으면 `v<버전>` 태그와 정식 릴리스를 만들고, 있으면 건너뛴다. `v*` 태그를 직접 push하거나(태그와 버전이 같아야 함) Actions 탭에서 Run workflow로 실행해도 된다.
-- 릴리스 자산은 7개다: `ASH-Setup-<v>.exe`, `ASH.json`, `ASH.Server.json`, `ASH.Runner.json`, `ASH-Plugin-<v>.zip`, `ASH-Runner-<v>-win-x64.zip`, `ASH-Server-<v>-win-x64.zip`(`.sig` 없음).
+- 릴리스 자산은 7개다: `LSH-Setup-<v>.exe`(같은 파일 `ASH-Setup-<v>.exe`: v0.39 전 PC 자동 업데이트용), `ASH.json`·`LSH.json`, `ASH.Server.json`, `ASH.Runner.json`, `LSH-Plugin-<v>.zip`, `ASH-Runner-<v>-win-x64.zip`, `ASH-Server-<v>-win-x64.zip`(`.sig` 없음).
 - 릴리스 노트는 직전 태그 이후 커밋 제목(chore·ci 제외)이다.
 
 ### 빌드와 게시 (릴리스 PC에서 수동)
 
 ```powershell
 scripts\build-release.ps1 -MinSupported 0.1.0 -Notes notes.txt     # dist\ 에 Setup, Plugin, Runner, Server zip, ASH.json, ASH.Server.json, ASH.Runner.json
-gh release create v<버전> dist\ASH-Setup-<버전>.exe dist\ASH.json dist\ASH.Server.json dist\ASH.Runner.json dist\ASH-Plugin-<버전>.zip dist\ASH-Runner-<버전>-win-x64.zip dist\ASH-Server-<버전>-win-x64.zip --title "v<버전>" --notes-file notes.txt
+gh release create v<버전> dist\ASH-Setup-<버전>.exe dist\ASH.json dist\ASH.Server.json dist\ASH.Runner.json dist\LSH-Plugin-<버전>.zip dist\ASH-Runner-<버전>-win-x64.zip dist\ASH-Server-<버전>-win-x64.zip --title "v<버전>" --notes-file notes.txt
 ```
 
 - 정식 릴리스(초안·시험판 아님)에 `ASH.json`, `ASH-Setup-<버전>.exe`가 반드시 있어야 서버가 가져간다. 서버 업데이트에는 `ASH.Server.json`, `ASH-Server-<버전>-win-x64.zip`, ash-run 배포에는 `ASH.Runner.json`, `ASH-Runner-<버전>-win-x64.zip`도 필요하다(`build-release.ps1`이 함께 만든다). 태그는 `v<버전>`(매니페스트의 version과 같게). 위 7개 자산이 전부 올라가야 한다.

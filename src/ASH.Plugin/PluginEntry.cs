@@ -15,6 +15,7 @@ public sealed class PluginEntry : IExtensionApplication
     public void Initialize()
     {
         BundledAssemblies.Hook(); // first: nothing else may load a dependency before this
+        LegacyCleanup.Run(); // before the first log line: plugin.log lives in the folder it may copy
         PluginLog.Write("Initialize " + typeof(PluginEntry).Assembly.Location + " (LSH " + Commands.IssueCommands.Version() + ")");
         try { Diagnostics.SessionWatch.Start(Commands.IssueCommands.Version()); HookQuit(); }
         catch (System.Exception ex) { PluginLog.Write("session watch failed", ex); }

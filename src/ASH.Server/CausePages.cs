@@ -59,7 +59,7 @@ public static class CausePages
 
     static ProjectSettings? SettingsOf(JobStore js, JobInfo j)
     {
-        try { var f = Path.Combine(js.ProjectDir(j.Id), JobPackage.SettingsInPackage); return File.Exists(f) ? SettingsFile.Load(f) : null; }
+        try { var f = ASH.Core.Settings.ProjectFiles.Pick(js.ProjectDir(j.Id), JobPackage.SettingsInPackage); return File.Exists(f) ? SettingsFile.Load(f) : null; }
         catch (Exception e) when (e is IOException or FormatException) { return null; }
     }
 

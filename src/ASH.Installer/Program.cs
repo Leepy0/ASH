@@ -21,13 +21,13 @@ static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        // ASH.Core is embedded, not shipped next to the exe; hook before any Core type is touched
+        // LSH.Core (namespace ASH.Core) is embedded, not shipped next to the exe; hook before any Core type is touched
         Assembly? core = null; // cached: a second Assembly.Load(byte[]) would give a distinct, type-incompatible copy
         AppDomain.CurrentDomain.AssemblyResolve += (_, e) =>
         {
-            if (new AssemblyName(e.Name).Name != "ASH.Core") return null;
+            if (new AssemblyName(e.Name).Name != "LSH.Core") return null;
             if (core != null) return core;
-            using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ASH.Core.dll");
+            using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("LSH.Core.dll");
             if (s == null) return null;
             using var m = new MemoryStream();
             s.CopyTo(m);
