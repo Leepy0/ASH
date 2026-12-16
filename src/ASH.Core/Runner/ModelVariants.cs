@@ -64,7 +64,7 @@ public static class ModelVariants
     /// MinCount = MaxCount = its count in <paramref name="s"/>, the vehicle pictures from &lt;baseModel&gt;.arc\assets and its user_ext.m. No build.</summary>
     public static void Generate(string projectDir, string baseModel, string variant, ProjectInput input, RunScenario s)
     {
-        var missing = JobPackage.RequiredSource.Where(p => !File.Exists(Path.Combine(projectDir, p))).ToList();
+        var missing = JobPackage.RequiredSource.Where(p => !File.Exists(JobPackage.LocalPath(projectDir, p))).ToList();
         if (missing.Count > 0) throw new InvalidOperationException("순환 그룹 대수별 모델을 만들 원본이 없습니다: " + string.Join(", ", missing));
         var counts = input.Groups.Where(g => g.IsCycle).ToDictionary(g => g.Group, g => ModelRunner.Count(g, s));
         string baseArc = Path.Combine(projectDir, baseModel + ".arc"), arc = Path.Combine(projectDir, variant + ".arc");
@@ -86,7 +86,7 @@ public static class ModelVariants
     {
         if (!AmBuilder.IsBuilt(projectDir, variant)) return false;
         var made = File.GetLastWriteTimeUtc(Path.Combine(projectDir, variant + ".arc", "model.amo"));
-        return JobPackage.RequiredSource.Select(p => Path.Combine(projectDir, p)).Concat(new[] { Path.Combine(projectDir, baseModel + ".arc", "user_ext.m") })
+        return JobPackage.RequiredSource.Select(p => JobPackage.LocalPath(projectDir, p)).Concat(new[] { Path.Combine(projectDir, baseModel + ".arc", "user_ext.m") })
             .All(f => !File.Exists(f) || File.GetLastWriteTimeUtc(f) <= made);
     }
 }

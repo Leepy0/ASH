@@ -130,7 +130,7 @@ public static class FileRoutes
     internal static string BuildContinueZip(JobStore js, AnalysisStore analyses, JobInfo j)
     {
         var proj = js.ProjectDir(j.Id);
-        var dwg = Path.Combine(proj, "drawing.dwg"); var dxf = Path.Combine(proj, "drawing.dxf"); var set = Path.Combine(proj, JobPackage.SettingsInPackage);
+        var dwg = Path.Combine(proj, "drawing.dwg"); var dxf = Path.Combine(proj, "drawing.dxf"); var set = ASH.Core.Settings.ProjectFiles.Pick(proj, JobPackage.SettingsInPackage);
         bool hasDwg = File.Exists(dwg), hasDxf = File.Exists(dxf), hasSettings = File.Exists(set);
         var a = j.AnalysisId == null ? null : analyses.Get(j.AnalysisId);
         var p = a?.Plans.FirstOrDefault(x => x.Id == j.PlanId);
@@ -144,7 +144,7 @@ public static class FileRoutes
                 void Add(string entry, string file, CompressionLevel lv = CompressionLevel.Optimal) { if (File.Exists(file)) zip.CreateEntryFromFile(file, entry, lv); }
                 Add("input.xlsx", xlsx);
                 if (hasDwg) Add("layout.dwg", dwg, CompressionLevel.Fastest); else Add("drawing.dxf", dxf, CompressionLevel.Fastest);
-                if (hasSettings) Add(JobPackage.SettingsInPackage, set);
+                if (hasSettings) Add(ASH.Core.Settings.ProjectFiles.NewName(JobPackage.SettingsInPackage), set); // the user unpacks this beside the drawing: the new name
                 using var w = new StreamWriter(zip.CreateEntry("README.txt").Open(), new UTF8Encoding(true));
                 w.Write(ReadmeText(a, p, j, hasDwg, hasSettings, hasDxf));
             }
@@ -161,7 +161,7 @@ public static class FileRoutes
         sb.Append("ZWCAD에서 열고 AGVINIT 뒤 AGVSEND 때 같은 분석을 고르면 다음 버전, 새 안을 고르면 새 안.\r\n\r\n");
         sb.Append($"보낸 사람: {(j.Submitter.Length == 0 ? "(없음)" : j.Submitter)} · 보낸 시각: {SeoulTime.Text(j.CreatedUtc)} · 모델: {j.Model}\r\n");
         if (!hasDwg) sb.Append(hasDxf ? "DWG 없음: DXF를 넣었습니다.\r\n" : "도면 파일이 없습니다.\r\n");
-        if (!hasSettings) sb.Append("ash.settings.tsv 없음: AGVINIT가 새로 만듭니다.\r\n");
+        if (!hasSettings) sb.Append("lsh.settings.tsv 없음: AGVINIT가 새로 만듭니다.\r\n");
         return sb.ToString();
     }
 }

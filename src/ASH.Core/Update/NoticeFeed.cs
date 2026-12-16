@@ -18,8 +18,8 @@ public static class NoticeFeed
     public const string SeenFileName = "notices.seen";
     private const int MaxBytes = 1 << 20;
 
-    /// <summary>%APPDATA%\ASH\notices.seen: one seen key per line.</summary>
-    public static string SeenPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ASH", SeenFileName);
+    /// <summary>%APPDATA%\LSH\notices.seen: one seen key per line.</summary>
+    public static string SeenPath => Path.Combine(ASH.Core.Settings.AppFolders.DefaultUserDir, SeenFileName);
 
     /// <summary>GET {server}/api/notices?current=&lt;current&gt;. Failures (timeout, connection, status, bad JSON) are thrown for the caller to swallow or show.
     /// "0.0.0" as <paramref name="current"/> asks for every approved note.</summary>

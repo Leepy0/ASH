@@ -188,7 +188,7 @@ jobs:
             if (Test-Path "dist/ASH.$m") { Copy-Item "dist/ASH.$m" "dist/LSH.$m" -Force }
             if (Test-Path "dist/ASH.$m.sig") { Copy-Item "dist/ASH.$m.sig" "dist/LSH.$m.sig" -Force }
           }
-          $files = "ASH-Setup-$v.exe","ASH.json","ASH.Server.json","ASH.Runner.json","ASH.Notes.json","LSH.json","LSH.Server.json","LSH.Runner.json","LSH.Notes.json","ASH-Plugin-$v.zip","ASH-Runner-$v-win-x64.zip","ASH-Server-$v-win-x64.zip" | ForEach-Object { "dist/$_" }
+          $files = "LSH-Setup-$v.exe","ASH-Setup-$v.exe","ASH.json","ASH.Server.json","ASH.Runner.json","ASH.Notes.json","LSH.json","LSH.Server.json","LSH.Runner.json","LSH.Notes.json","LSH-Plugin-$v.zip","ASH-Runner-$v-win-x64.zip","ASH-Server-$v-win-x64.zip" | ForEach-Object { "dist/$_" }
           $missing = $files | Where-Object { -not (Test-Path $_) }
           if ($missing) { Fail "자산 없음: $($missing -join ', ') / dist 내용: $((Get-ChildItem dist -Name) -join ', ')" }
           # 태그가 없으면 이 커밋에 만든다

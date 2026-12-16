@@ -71,7 +71,7 @@ td.best{background:var(--green-b);color:#1c5c2e;font-weight:600}td.worst{backgro
             var (rs, rep) = CausePages.ReadRun(js, j, run.Id);
             if (rs == null) return (Array.Empty<TimeBreakdown>(), null);
             ProjectSettings? s = null;
-            try { var f = Path.Combine(js.ProjectDir(j.Id), JobPackage.SettingsInPackage); if (File.Exists(f)) s = SettingsFile.Load(f); }
+            try { var f = ASH.Core.Settings.ProjectFiles.Pick(js.ProjectDir(j.Id), JobPackage.SettingsInPackage); if (File.Exists(f)) s = SettingsFile.Load(f); }
             catch (Exception e) when (e is IOException or FormatException) { }
             var ctx = CauseFrame.Context(v.Layout, v.Input, s, rs, rep);
             return (TimeLossCauses.Breakdown(ctx), CauseAnalysis.All(ctx));

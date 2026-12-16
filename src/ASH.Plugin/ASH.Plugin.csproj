@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
+    <!-- LSH name move: ZWCAD loads LSH.Plugin.dll; namespaces and resource names stay ASH.Plugin -->
+    <AssemblyName>LSH.Plugin</AssemblyName>
+    <RootNamespace>ASH.Plugin</RootNamespace>
     <UseWindowsForms>true</UseWindowsForms>
     <UseWPF>true</UseWPF> <!-- ribbon (ZdWindows) uses WPF ImageSource/ICommand -->
     <!-- Optional: point ZwCadDir at a folder holding ZwDatabaseMgd.dll/ZwManaged.dll to build against local dlls instead of the NuGet package. -->

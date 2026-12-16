@@ -30,7 +30,7 @@ public sealed record SessionMarker(
     /// <summary>How soon after the old run ended the new one must start for the question: "강제 종료하고 몇 분 만에 다시 실행".</summary>
     public static readonly TimeSpan RecentWindow = TimeSpan.FromMinutes(30);
 
-    public static string DirIn(string appData) => Path.Combine(appData, "ASH", Folder);
+    public static string DirIn(string appData) => Path.Combine(ASH.Core.Settings.AppFolders.UserDir(appData), Folder);
 
     public static string PathFor(string dir, int pid) => Path.Combine(dir, pid.ToString(CultureInfo.InvariantCulture) + ".tsv");
 

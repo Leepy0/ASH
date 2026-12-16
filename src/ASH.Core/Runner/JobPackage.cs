@@ -41,9 +41,13 @@ public static class JobPackage
     /// <summary>The source form: what the server builds the model from itself (SourceBuild) when the package has no &lt;Model&gt;.arc.</summary>
     public static IReadOnlyList<string> RequiredSource { get; } = new[] { ASH.Core.Layout.LayoutSnapshot.FileName, CellDump.FileName, SettingsInPackage };
 
+    /// <summary>Where a package file sits in a project folder: the settings file under its current name (lsh.settings.tsv, or ash.* before v0.40), the rest as named.</summary>
+    public static string LocalPath(string projectDir, string rel) =>
+        rel == SettingsInPackage ? ASH.Core.Settings.ProjectFiles.Pick(projectDir, rel) : Path.Combine(projectDir, rel);
+
     /// <summary>True when a project folder holds the source files and not the model's required .arc files: the model is still to be made.</summary>
     public static bool IsSource(string projectDir, string model) =>
-        RequiredSource.All(p => File.Exists(Path.Combine(projectDir, p))) && Missing(projectDir, model).Count > 0;
+        RequiredSource.All(p => File.Exists(LocalPath(projectDir, p))) && Missing(projectDir, model).Count > 0;
 
     /// <summary>Missing required files in a project folder, as package paths; empty = ready to send.</summary>
     public static IReadOnlyList<string> Missing(string projectDir, string model) =>
@@ -95,19 +99,19 @@ public static class JobPackage
     /// Throws InvalidOperationException naming the missing files.</summary>
     public static IReadOnlyList<PackageFile> CreateSource(string projectDir, string zipPath, string? dwgPath = null)
     {
-        var missing = RequiredSource.Where(p => !File.Exists(Path.Combine(projectDir, p))).ToList();
+        var missing = RequiredSource.Where(p => !File.Exists(LocalPath(projectDir, p))).Select(ASH.Core.Settings.ProjectFiles.NewName).ToList();
         if (missing.Count > 0) throw new InvalidOperationException("보낼 파일이 없습니다: " + string.Join(", ", missing));
-        var files = RequiredSource.Select(p => (p, Path.Combine(projectDir, p))).ToList();
+        var files = RequiredSource.Select(p => (p, LocalPath(projectDir, p))).ToList();
         AddDrawing(files, projectDir, dwgPath);
         return Zip(files, zipPath);
     }
 
     static void AddDrawing(List<(string Rel, string Full)> files, string projectDir, string? dwgPath)
     {
-        var dxf = Path.Combine(projectDir, LocalDxf);
+        var dxf = ASH.Core.Settings.ProjectFiles.Pick(projectDir, LocalDxf);
         if (File.Exists(dxf) && new FileInfo(dxf).Length <= MaxDxfBytes) files.Add((DxfInPackage, dxf));
         if (dwgPath != null && File.Exists(dwgPath) && new FileInfo(dwgPath).Length <= MaxDwgBytes) files.Add((DwgInPackage, dwgPath));
-        var frame = Path.Combine(projectDir, ModelFrame.FileName);
+        var frame = ASH.Core.Settings.ProjectFiles.Pick(projectDir, ModelFrame.FileName);
         if (File.Exists(frame)) files.Add((ModelFrame.FileName, frame));
     }
 

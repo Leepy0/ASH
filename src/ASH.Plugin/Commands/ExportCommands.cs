@@ -115,7 +115,7 @@ public sealed class ExportCommands
         }
         var s = SettingsFile.Load(path);
         if (Convert.ToInt32(Application.GetSystemVariable("INSUNITS")) == 4 && s.Scale == 1.0)
-            ed.WriteMessage("\n도면 단위가 mm인데 Scale=1 입니다. ash.settings.tsv의 Scale을 0.001로 설정하세요.");
+            ed.WriteMessage("\n도면 단위가 mm인데 Scale=1 입니다. lsh.settings.tsv의 Scale을 0.001로 설정하세요.");
         return s;
     }
 

@@ -10,7 +10,7 @@ internal static class PluginLog
     private const long MaxBytes = 256 * 1024;
     private static readonly object Gate = new object();
 
-    public static string Path { get; } = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ASH", "plugin.log");
+    public static string Path { get; } = System.IO.Path.Combine(ASH.Core.Settings.AppFolders.DefaultUserDir, "plugin.log");
 
     public static void Write(string text)
     {

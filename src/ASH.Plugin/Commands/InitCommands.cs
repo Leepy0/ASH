@@ -178,6 +178,14 @@ public sealed class InitCommands
 
         // 3D asset symbols (design §8.2): the 3D shape's plan outline at its base size (metres) and a Korean label; AGV3D inserts them on AGV_3D
         foreach (var kind in ASH.Core.Layout.AssetKinds.Blocks)
+        {
+            // a drawing from before v0.40 has ASH_3D_<kind>: rename the definition, its references follow (they point at the record, not the name)
+            if (bt.Has(Conventions.OldAsset3dBlockPrefix + kind) && !bt.Has(Conventions.Asset3dBlockPrefix + kind))
+            {
+                var old = (BlockTableRecord)tr.GetObject(bt[Conventions.OldAsset3dBlockPrefix + kind], OpenMode.ForWrite);
+                old.Name = Conventions.Asset3dBlockPrefix + kind;
+                made++;
+            }
             made += Def(db, tr, bt, Conventions.Asset3dBlockPrefix + kind, b =>
             {
                 var f = ASH.Core.Cel.AssetShapes.Footprint(kind)!.Value;
@@ -190,6 +198,7 @@ public sealed class InitCommands
                 b(new DBText { Position = new Point3d(f.MinX + 0.05, f.MinY + 0.05, 0), Height = Math.Min(0.25, (f.MaxY - f.MinY) * 0.3),
                     TextString = ASH.Core.Cel.AssetShapes.Label(kind), TextStyleId = Asset3dCommands.KoreanTextStyle(db, tr) });
             });
+        }
 
         var rat = (RegAppTable)tr.GetObject(db.RegAppTableId, OpenMode.ForRead);
         if (!rat.Has(Conventions.AppName)) { XData.EnsureRegApp(db, tr); made++; }

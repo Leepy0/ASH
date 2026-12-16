@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- LSH name move: the shipped dll is LSH.Core.dll; namespaces and embedded resource names stay ASH.Core -->
+    <AssemblyName>LSH.Core</AssemblyName>
+    <RootNamespace>ASH.Core</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>

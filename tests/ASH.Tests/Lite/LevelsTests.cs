@@ -642,7 +642,7 @@ public class LevelsTests
         Assert.Contains("OriginX\t-123000", t);
         Assert.Contains("OriginY\t-45000", t);
         Assert.Contains("경량 좌표 = 원본 좌표 - 이동량. 경량 도면의 범위: (456, 678) ~ (77000, 678)", t);
-        Assert.Contains("ash.settings.tsv에 넣을 값\t경량 도면에 그린 경로를 원본 도면 좌표 기준 모델로 만들 때(원본에서 Origin 0이었다면):", t);
+        Assert.Contains("lsh.settings.tsv에 넣을 값\t경량 도면에 그린 경로를 원본 도면 좌표 기준 모델로 만들 때(원본에서 Origin 0이었다면):", t);
         Assert.Contains("참고\t모델 좌표 = (도면 좌표 - Origin) x Scale. 원본에서 Origin (Ox, Oy)를 쓰던 프로젝트는 OriginX = Ox - 이동량 X, OriginY = Oy - 이동량 Y", t);
     }
 

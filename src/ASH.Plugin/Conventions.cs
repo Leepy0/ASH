@@ -16,16 +16,17 @@ public static class Conventions
     public const string LayerResultPrefix = "AGV_RESULT_";
     /// <summary>Conveyors: AGV_CONV polylines are real conveyor sections (named by AGVCONV, may carry products); AGV_3D_CONV ones are picture only.</summary>
     public const string LayerConv = "AGV_CONV", Layer3dConv = "AGV_3D_CONV";
-    /// <summary>3D picture: ASH_3D_* block inserts live on AGV_3D; walls and fences are lines or polylines on their own layer.</summary>
+    /// <summary>3D picture: LSH_3D_* block inserts live on AGV_3D; walls and fences are lines or polylines on their own layer.</summary>
     public const string Layer3d = "AGV_3D", Layer3dWall = "AGV_3D_WALL", Layer3dFence = "AGV_3D_FENCE";
     /// <summary>Conveyor use-point markers (AGVCONVUSE), cause markers from the server (AGVCAUSE), route highlight (AGVROUTE; temporary, cleared by the command).</summary>
     public const string LayerConvUse = "AGV_CONV_USE", LayerCause = "AGV_CAUSE", LayerRoute = "AGV_ROUTE";
     /// <summary>Dangling path ends and one-way dead ends, redrawn by every path command (temporary).</summary>
     public const string LayerPathGap = "AGV_PATH_GAP";
-    /// <summary>3D asset block name for a kind (ASH.Core.Layout.AssetKinds): ASH_3D_ROBOT_L ...</summary>
-    public const string Asset3dBlockPrefix = "ASH_3D_";
-    /// <summary>ASH→LSH move: block prefixes read (new first). New blocks still get <see cref="Asset3dBlockPrefix"/> until every PC reads both.</summary>
-    public static readonly string[] Asset3dBlockPrefixes = { "LSH_3D_", Asset3dBlockPrefix };
+    /// <summary>3D asset block name for a kind (ASH.Core.Layout.AssetKinds): LSH_3D_ROBOT_L ...</summary>
+    public const string Asset3dBlockPrefix = "LSH_3D_";
+    /// <summary>Before v0.40: ASH_3D_*. Still read; the block definitions are renamed to LSH_3D_* when the blocks are (re)defined.</summary>
+    public const string OldAsset3dBlockPrefix = "ASH_3D_";
+    public static readonly string[] Asset3dBlockPrefixes = { Asset3dBlockPrefix, OldAsset3dBlockPrefix };
 
     /// <summary>The asset kind of a 3D block name (LSH_3D_ROBOT_L or ASH_3D_ROBOT_L -> ROBOT_L), or null when it is not a known 3D asset block.</summary>
     public static string? Asset3dKindOf(string name)

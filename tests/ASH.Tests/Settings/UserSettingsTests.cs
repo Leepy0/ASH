@@ -88,9 +88,9 @@ public class UserSettingsTests
     [Fact] public void Load_Explicit_Path_Alone_Ignores_Machine_File() => Assert.Equal("", UserSettings.Load(Tmp()).ServerUrl);
 
     [Fact] public void MachinePath_Is_ProgramData_ASH_File() =>
-        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ASH", "ash.machine.tsv"), UserSettings.MachinePath);
+        Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "LSH", "lsh.machine.tsv"), UserSettings.MachinePath);
 
-    [Fact] public void PathIn_Is_AppData_ASH_File() => Assert.Equal(Path.Combine("C:\\x", "ASH", "ash.user.tsv"), UserSettings.PathIn("C:\\x"));
+    [Fact] public void PathIn_Is_AppData_LSH_File() => Assert.Equal(Path.Combine("C:\\x", "LSH", "lsh.user.tsv"), UserSettings.PathIn("C:\\x"));
 
     [Theory]
     [InlineData("http://server:5080", true)] [InlineData(" https://srv/ ", true)] [InlineData("http://10.0.0.5:5080/base", true)]

@@ -16,7 +16,8 @@ namespace ASH.Installer;
 sealed class StepRunner : IDisposable
 {
     public static readonly string LogPath = Path.Combine(Path.GetTempPath(), "ASH-install.log");
-    static readonly string FallbackRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "ASH");
+    static readonly string FallbackRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), InstallPlanner.Name);
+    static readonly string OldFallbackRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), InstallPlanner.OldName);
     readonly Action<string> _ui;
     readonly Win32Registry _reg;
     readonly StepExecutor _exec;
@@ -60,6 +61,7 @@ sealed class StepRunner : IDisposable
     public int ExitCode => RunResult.ExitCode(_results.Append(_session));
 
     static string FallbackDir(ZwcadInstall t) => Path.Combine(FallbackRoot, t.Version.Length > 0 ? t.Version : "unknown");
+    static string OldFallbackDir(ZwcadInstall t) => Path.Combine(OldFallbackRoot, t.Version.Length > 0 ? t.Version : "unknown");
 
     // HKCU of the elevated token is the admin's hive when another account was used at the UAC prompt
     // SYSTEM's own HKCU (S-1-5-18) is never the CAD user's, so it is skipped rather than written
@@ -102,8 +104,8 @@ sealed class StepRunner : IDisposable
         UserSettings.Load(_userAppData == null ? UserSettings.MachinePath : UserSettings.PathIn(_userAppData), UserSettings.MachinePath).ServerUrl;
 
     /// <summary>
-    /// Writes ServerUrl to %ProgramData%\ASH\ash.machine.tsv (always: covers SYSTEM deployments and every user of the PC)
-    /// and, when a target user profile is known, to that user's %APPDATA%\ASH\ash.user.tsv (the user the HKCU registration is for, not necessarily the elevated account).
+    /// Writes ServerUrl to %ProgramData%\LSH\lsh.machine.tsv (always: covers SYSTEM deployments and every user of the PC)
+    /// and, when a target user profile is known, to that user's %APPDATA%\LSH\lsh.user.tsv (copied from %APPDATA%\ASH first, once) (the user the HKCU registration is for, not necessarily the elevated account).
     /// A warning (exit code 2) only when nothing was written, or when the machine file fails although we are elevated.
     /// </summary>
     public void SaveServerUrl(string url)
@@ -130,6 +132,7 @@ sealed class StepRunner : IDisposable
         if (_userAppData != null)
         {
             var path = UserSettings.PathIn(_userAppData);
+            if (AppFolders.Migrate(_userAppData)) Log("설정 폴더 이전: " + Path.Combine(_userAppData, AppFolders.OldName) + " → " + AppFolders.UserDir(_userAppData));
             try
             {
                 (UserSettings.Load(path) with { ServerUrl = url }).Save(path);
@@ -180,7 +183,7 @@ sealed class StepRunner : IDisposable
     public void Uninstall(IList<ZwcadInstall> targets)
     {
         Log($"=== 제거 시작 ({targets.Count}개) ===");
-        var r = _exec.Uninstall(targets, Elevated, _reg, FallbackDir);
+        var r = _exec.Uninstall(targets, Elevated, _reg, FallbackDir, OldFallbackDir);
         _results.Add(r);
         if (r.Ok) Log("=== 제거 완료 ===");
         else Log("=== 제거 중 오류 " + r.Failures.Count + "건 (ZWCAD가 실행 중이면 닫고 다시 시도): "
