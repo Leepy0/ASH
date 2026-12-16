@@ -140,7 +140,7 @@ public class InstallPlannerTests
         reg.Add(@"HKCU\Software\ZWSoft\ZWCAD\2024\zh_CN", "x", "y");
         reg.Add(@"HKCU\Software\ZWSoft\ZWCAD\2024\en_US", "x", "y");
         var s = InstallPlanner.Plan(new[] { noLang }, @"D:\src", false, true, reg);
-        Assert.Equal(2, s.Count(x => x.Kind == "DeleteKey"));
+        Assert.Equal(4, s.Count(x => x.Kind == "DeleteKey")); // LSH and the pre-v0.40 ASH key, per language
         Assert.Contains(s, x => x.Kind == "DeleteKey" && x.Target == @"HKCU\Software\ZWSoft\ZWCAD\2024\en_US\Applications\LSH");
     }
 

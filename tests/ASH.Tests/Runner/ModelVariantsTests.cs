@@ -257,9 +257,9 @@ public class ModelVariantsTests
             Assert.Contains("make: error 1", e.Message);
 
             File.Delete(Path.Combine(dir, LayoutSnapshot.FileName));
-            File.Delete(Path.Combine(dir, JobPackage.SettingsInPackage));
+            File.Delete(JobPackage.LocalPath(dir, JobPackage.SettingsInPackage));
             e = Assert.Throws<InvalidOperationException>(() => ModelVariants.Ensure(dir, "Agv", "Agv_c3", input, Sc("G_EX", 3), null, TimeSpan.Zero, FakeBuild(built)));
-            Assert.Equal("순환 그룹 대수별 모델을 만들 원본이 없습니다: layout.tsv, ash.settings.tsv", e.Message);
+            Assert.Equal("순환 그룹 대수별 모델을 만들 원본이 없습니다: layout.tsv, lsh.settings.tsv", e.Message);
             Assert.Single(built);
         }
         finally { Directory.Delete(dir, true); }

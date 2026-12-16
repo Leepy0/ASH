@@ -89,7 +89,7 @@ public class CauseMarksTests
             SendChoice.SaveJob(dir, " 20260101-000000-abcd\n");
             new SendChoice { AnalysisName = "a", PlanName = "p" }.Save(dir); // saving the choice must not lose the job
             Assert.Equal("20260101-000000-abcd", SendChoice.LoadJob(dir));
-            File.WriteAllText(Path.Combine(dir, SendChoice.JobFileName), "  \n");
+            File.WriteAllText(ASH.Core.Settings.ProjectFiles.Pick(dir, SendChoice.JobFileName), "  \n");
             Assert.Null(SendChoice.LoadJob(dir));
         }
         finally { Directory.Delete(dir, true); }
@@ -107,7 +107,7 @@ public class CauseMarksTests
             SendChoice.SaveJob(dir, "job-2");                    // 작업 고르기: no send, the time stays
             Assert.Equal("job-2", SendChoice.LoadJob(dir));
             Assert.Equal(at, SendChoice.LoadJobSentAt(dir));
-            File.WriteAllText(Path.Combine(dir, SendChoice.JobFileName), "job-3");   // a file from before the second line
+            File.WriteAllText(ASH.Core.Settings.ProjectFiles.Pick(dir, SendChoice.JobFileName), "job-3");   // a file from before the second line
             Assert.Null(SendChoice.LoadJobSentAt(dir));
         }
         finally { Directory.Delete(dir, true); }
@@ -116,7 +116,7 @@ public class CauseMarksTests
     [Fact] public void Job_File_Reads_Its_First_Non_Blank_Line_And_A_Pick_Alone_Is_Not_A_Send()
     {
         var dir = Path.Combine(Path.GetTempPath(), "ash-job-" + System.Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, SendChoice.JobFileName);
+        var file = ASH.Core.Settings.ProjectFiles.Pick(dir, SendChoice.JobFileName); // lsh.job.txt
         try
         {
             File.WriteAllText(file, "");                                          // empty file

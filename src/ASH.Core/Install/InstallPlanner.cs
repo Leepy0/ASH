@@ -49,7 +49,9 @@ public static class InstallPlanner
         }
         string LshDir(ZwcadInstall t) => installDirOverride?.TrimEnd('\\') ?? t.InstallDir.TrimEnd('\\') + "\\" + Name;
         var dirs = list.Select(LshDir).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var oldDirs = list.Select(t => t.InstallDir.TrimEnd('\\') + "\\" + OldName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // with an override (ZWCAD folder not writable) nothing is touched below the ZWCAD folder; uninstall still tries it
+        var oldDirs = installDirOverride != null && !uninstall ? new List<string>()
+            : list.Select(t => t.InstallDir.TrimEnd('\\') + "\\" + OldName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var regs = new List<InstallStep>();
         var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         const string RunOnce = "ZWCAD를 한 번 실행한 뒤 다시 설치하세요.";
