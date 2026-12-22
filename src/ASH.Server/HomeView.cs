@@ -27,7 +27,11 @@ public sealed record WorkItem(string Id, string Kind, string Title, string Statu
 /// <summary>Worker work besides jobs and films (scene requests, production-limit runs, cut previews), from <see cref="FilmWorker.Waiting"/>, in the order it is taken.</summary>
 public sealed record OtherWork(string Kind, string Id, string JobId, string Href, bool Running, string? Phase = null, string? Label = null);
 public sealed record PlanChip(string PlanId, string PlanName, string JobId, int Version, string State, int? Total, double? Progress, bool Selected);
-public sealed record AnalysisRow(string Id, string Name, bool Active, bool Mine, int Plans, int Versions, int Selected, int Films, DateTime? LastSentUtc, IReadOnlyList<PlanChip> Chips, IReadOnlyList<string> Submitters);
+public sealed record AnalysisRow(string Id, string Name, bool Active, bool Mine, int Plans, int Versions, int Selected, int Films, DateTime? LastSentUtc, IReadOnlyList<PlanChip> Chips, IReadOnlyList<string> Submitters)
+{
+    /// <summary>Recommended count of the version the analysis page opens with (<see cref="AnalysisPages.Pick"/>), so the list and the page show the same number.</summary>
+    public int? Total { get; init; }
+}
 
 public sealed record HomeView(RunningCard? Running, bool WorkerOn, int QueuedCount, IReadOnlyList<QueuedLine> Queued, bool Me, IReadOnlyList<AnalysisRow> InProgress, IReadOnlyList<AnalysisRow> Finished, int Unclassified)
 {
@@ -108,7 +112,7 @@ public sealed record HomeView(RunningCard? Running, bool WorkerOn, int QueuedCou
                 ? new PlanChip(p.Id, p.Name, j.Id, j.Version, j.State, j.Decided?.Values.Sum(), JobProgress.Ratio(j), j.Selected) : null).OfType<PlanChip>().ToList();
             rows.Add(new(a.Id, a.Name, mine.Any(j => j.State is JobState.Queued or JobState.Running), isMine, a.Plans.Count, mine.Count, mine.Count(j => j.Selected),
                 films.Count(f => f.Request.AnalysisId == a.Id), mine.Count == 0 ? null : mine.Max(j => j.CreatedUtc), chips,
-                mine.Select(j => j.Submitter).Where(s => s != "").Distinct().ToList()));
+                mine.Select(j => j.Submitter).Where(s => s != "").Distinct().ToList()) { Total = AnalysisPages.Pick(mine)?.Decided?.Values.Sum() });
 
             // lanes: a queued/running film -> 영상, a finished film -> 보고서, otherwise a conclusion -> 결론 확인 (a failed/cancelled film counts as none)
             var aFilms = films.Where(f => f.Request.AnalysisId == a.Id).ToList();

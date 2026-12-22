@@ -50,7 +50,7 @@ public sealed class FindCommands
                 if (box == null) return; // nowhere to go
                 x = (box.Value.MinPoint.X + box.Value.MaxPoint.X) / 2; y = (box.Value.MinPoint.Y + box.Value.MaxPoint.Y) / 2;
             }
-            if (t.Zoom) ZoomTo(ed, x, y, ZoomWidth(x, y, box, DrawingUnits.PerMeter));
+            if (t.Zoom) ZoomTo(ed, x, y, ZoomWidth(x, y, box, ASH.Core.Settings.UnitScale.FromSettings(ExportCommands.SavedSettings())));
             else PanTo(ed, x, y);
             if (found) ed.SetImpliedSelection(new[] { id });
         }

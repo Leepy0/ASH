@@ -7,7 +7,7 @@ namespace ASH.Core.Traffic;
 public sealed class CpRouteSequence
 {
     public static readonly string[] Types = { "standby", "load", "unload", "rtnload", "rtnunload", "finish" };
-    private static readonly string[] Labels = { "대기", "로딩", "언로딩", "복귀 로딩", "복귀 언로딩", "종료" };
+    private static readonly string[] Labels = { "대기", "로딩", "언로딩", "복귀 로딩", "복귀 언로딩", "완료" };
 
     private readonly int[] _counts = new int[Types.Length];
 

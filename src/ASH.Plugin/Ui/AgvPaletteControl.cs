@@ -96,8 +96,15 @@ public sealed class AgvPaletteControl : UserControl
     {
         _group = Math.Max(0, Math.Min(_pages.Length - 1, group));
         _strip.Current = _group;
+        // scroll back to the top while the old page is still shown: a hidden page is not moved by a scroll, so resetting the scroll after the switch
+        // pushed the new page down by the old scroll offset (an empty band at the top of 검증·실행 after scrolling 레이아웃, v0.39.4)
+        _body.AutoScrollPosition = Point.Empty;
         _body.SuspendLayout();
-        for (int i = 0; i < _pages.Length; i++) _pages[i].Visible = i == _group;
+        for (int i = 0; i < _pages.Length; i++)
+        {
+            _pages[i].Visible = i == _group;
+            _pages[i].Location = Point.Empty; // every page starts at the top whatever scroll it missed
+        }
         _body.ResumeLayout();
         _body.AutoScrollPosition = Point.Empty;
         ShowStates();

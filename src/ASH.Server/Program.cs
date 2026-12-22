@@ -60,6 +60,13 @@ app.UseExceptionHandler(err => err.Run(async ctx =>
     await ctx.Response.WriteAsync(ServerPages.Message("서버 오류", $"<div class=\"msg bad\">{WebUtility.HtmlEncode(what)}</div>" +
         $"<p class=\"muted\">{WebUtility.HtmlEncode(ex?.Path ?? "")} · {WebUtility.HtmlEncode(at)} · {WebUtility.HtmlEncode(SeoulTime.NowText)}</p><p>이 내용을 관리자에게 알려 주세요.</p>"));
 }));
+// a mistyped or old address: a page with the menu instead of the browser's empty 404
+app.UseStatusCodePages(async c =>
+{
+    if (c.HttpContext.Response.StatusCode != 404 || !Routes.WantsPage(c.HttpContext)) return;
+    c.HttpContext.Response.ContentType = "text/html; charset=utf-8";
+    await c.HttpContext.Response.WriteAsync(Routes.MessagePage(404, "없는 주소입니다."));
+});
 ASH.Core.Cause.CauseAnalysis.Failed += (name, e) => app.Logger.LogWarning(e, "원인 분석 {Name} 건너뜀", name);
 app.Services.GetRequiredService<AnalysisStore>(); // a bad analyses.json is set aside and logged at boot
 app.Services.GetRequiredService<ReleaseStore>(); // bad key/folder/GitHub URL fails at start, not at the first request

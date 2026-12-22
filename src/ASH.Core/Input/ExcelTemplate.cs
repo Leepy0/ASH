@@ -199,9 +199,9 @@ public static class ExcelTemplate
             int n = new[] { loads.Count, unload.Count, rl.Count, ru.Count }.Max();
             for (int i = 0; i < n; i++) Add(g, CpRoute.Pair(loads, i), CpRoute.Pair(unload, i), At(buffer, i), CpRoute.Pair(rl, i), CpRoute.Pair(ru, i));
         }
-        // one material per load CP of a recorded sequence, M### like the one-by-one rows
-        foreach (var r in routesOf)
-            for (int i = 0; i < r.Load.Count; i++) Add(r.Group, r.Load[i], CpRoute.Pair(r.Unload, i), "", CpRoute.Pair(r.RtnLoad, i), CpRoute.Pair(r.RtnUnload, i));
+        // the same count for a recorded sequence, M### like the one-by-one rows: one load with two unloads is two materials, none of them left out
+        foreach (var r in routesOf.Where(r => r.Load.Count > 0))
+            for (int i = 0; i < new[] { r.Load.Count, r.Unload.Count, r.RtnLoad.Count, r.RtnUnload.Count }.Max(); i++) Add(r.Group, CpRoute.Pair(r.Load, i), CpRoute.Pair(r.Unload, i), "", CpRoute.Pair(r.RtnLoad, i), CpRoute.Pair(r.RtnUnload, i));
         if (mats.Count > 0)
         {
             // each material's Form: the first one its group's vehicle kind carries (the example's would draw the validator's "cannot carry" warning)

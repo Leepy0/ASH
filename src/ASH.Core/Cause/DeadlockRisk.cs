@@ -84,6 +84,8 @@ public static class DeadlockRisk
         return -Math.Min(Out(1), Out(-1));
     }
 
+    const double Slack = 0.01; // metres; wider than any tolerance of Rect2.Contains
+
     sealed record Lane(LayoutPath Path, bool Fwd)
     {
         public double Length => Path.Length;
@@ -101,13 +103,18 @@ public static class DeadlockRisk
         {
             var list = new List<(double In, double Out, string B)>();
             int n = Math.Max(2, (int)Math.Ceiling(ln.Length / 0.05));
+            var at = new Point2[n + 1];
+            for (int i = 0; i <= n; i++) at[i] = ln.At(ln.Length * i / n);
+            double x0 = at.Min(q => q.X), x1 = at.Max(q => q.X), y0 = at.Min(q => q.Y), y1 = at.Max(q => q.Y);
             foreach (var b in l.Blocks)
             {
+                // a block away from the lane's box holds none of the points: 2000 paths x 1000 blocks took 6 s without this
+                if (b.Rect.Min.X - Slack > x1 || b.Rect.Max.X + Slack < x0 || b.Rect.Min.Y - Slack > y1 || b.Rect.Max.Y + Slack < y0) continue;
                 double? start = null;
                 for (int i = 0; i <= n; i++)
                 {
                     double s = ln.Length * i / n;
-                    bool inside = b.Rect.Contains(ln.At(s));
+                    bool inside = b.Rect.Contains(at[i]);
                     if (inside && start == null) start = s;
                     if (!inside && start != null) { list.Add((start.Value, ln.Length * (i - 1) / n, b.Name)); start = null; }
                 }

@@ -43,9 +43,9 @@ public sealed class CpCommands
                 if (s.DetailedMode)
                 {
                     var name = Ask(ed, "이름", AutoNamer.Next(prefix, names));
-                    while (name != null && names.Contains(name))
+                    while (name != null && (names.Contains(name) || !LayoutChecker.IsValidName(name)))
                     {
-                        ed.WriteMessage("\n이미 있는 이름입니다.");
+                        ed.WriteMessage(names.Contains(name) ? "\n이미 있는 이름입니다." : "\nCP 이름에 공백·예약어·'?'로 시작하는 이름은 쓸 수 없습니다.");
                         name = Ask(ed, "이름", AutoNamer.Next(prefix, names));
                     }
                     var type = name == null ? null : Ask(ed, "종류", s.Type)?.ToLowerInvariant();
@@ -60,10 +60,17 @@ public sealed class CpCommands
                         ed.WriteMessage("\nGROUP 이름에 공백·예약어·'?'로 시작하는 이름은 쓸 수 없습니다.");
                         group = Ask(ed, "그룹", s.Group);
                     }
-                    var cap = group == null ? null : Ask(ed, "수용 대수 (숫자 또는 INF=무제한)", CpTypes.FormatCap(type == s.Type ? s.Cap : CpTypes.DefaultCap(type)));
+                    var defCap = CpTypes.FormatCap(type == s.Type ? s.Cap : CpTypes.DefaultCap(type));
+                    var cap = group == null ? null : Ask(ed, "수용 대수 (숫자 또는 INF=무제한)", defCap);
+                    int c = 1;
+                    while (cap != null && !CpTypes.TryParseCap(cap, out c))
+                    {
+                        ed.WriteMessage("\n수용 대수는 1 이상의 숫자이거나 INF(무제한)입니다.");
+                        cap = Ask(ed, "수용 대수 (숫자 또는 INF=무제한)", defCap);
+                    }
                     if (cap == null) break;
                     cp.Name = name!; cp.Type = type!; cp.Group = group!;
-                    cp.Cap = CpTypes.TryParseCap(cap, out var c) ? c : CpTypes.DefaultCap(type);
+                    cp.Cap = c;
                     names.Add(cp.Name);
                     naming = new CpNaming(names); // typed names must not be handed out again
                 }

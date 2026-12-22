@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The plugin's command sources, compiled against FakeCad (an in-memory stand-in for the ZWCAD API) instead of ZWCAD, so whole user workflows run as tests
+       without ZWCAD. Windows (dialogs, palette, ribbon) are not in: FakeCad/Ui.cs stands in for them. What only ZWCAD can show (drawing, docking, real COPY)
+       stays in docs/plugin-manual-test.md. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ASH.Core\ASH.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\ASH.Plugin\Commands\*.cs" />
+    <Compile Remove="..\..\src\ASH.Plugin\Commands\LiteCommands.cs" />
+    <Compile Remove="..\..\src\ASH.Plugin\Commands\LiteStatCommand.cs" />
+    <Compile Remove="..\..\src\ASH.Plugin\Commands\IssueCommands.cs" />
+    <Compile Remove="..\..\src\ASH.Plugin\Commands\NoticeCommands.cs" />
+    <Compile Remove="..\..\src\ASH.Plugin\Commands\UpdateCommands.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Cad\*.cs" />
+    <Compile Remove="..\..\src\ASH.Plugin\Cad\FlowPreview.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Conventions.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\PluginLog.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\SaveCheck.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Ui\CommandTable.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Ui\CpSettings.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Ui\CpViewRequest.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Ui\Line3dSettings.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Ui\Navigator.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Ui\NextStepsPanel.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Ui\PaletteStatus.cs" />
+    <Compile Include="..\..\src\ASH.Plugin\Ui\RouteRequest.cs" />
+  </ItemGroup>
+
+</Project>

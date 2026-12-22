@@ -221,13 +221,22 @@ public static class DrawingWriter
         var mids = paths.SelectMany(p => p.Segments).Concat(convs.SelectMany(c => c.Segments)).Select(Mid).Concat(alsoAt ?? Enumerable.Empty<Point2>()).ToList();
         if (mids.Count == 0) return;
         double tol = 1e-6 * DrawingUnits.PerMeter;
+        bool AtMid(Point2 q) => mids.Any(m => Math.Abs(m.X - q.X) <= tol && Math.Abs(m.Y - q.Y) <= tol);
+        int erased = 0;
         foreach (var id in DrawingReader.ModelSpace(db, tr, OpenMode.ForRead))
-            if (tr.GetObject(id, OpenMode.ForRead) is BlockReference br && !br.IsErased && DrawingReader.Eq(br.Layer, Conventions.LayerDir)
-                && mids.Any(m => Math.Abs(m.X - br.Position.X) <= tol && Math.Abs(m.Y - br.Position.Y) <= tol))
+            if (tr.GetObject(id, OpenMode.ForRead) is BlockReference br && !br.IsErased && DrawingReader.Eq(br.Layer, Conventions.LayerDir) && AtMid(DrawingReader.Xy(br.Position)))
             {
                 br.UpgradeOpen();
                 br.Erase();
+                erased++;
             }
+        if (erased > 0)
+        {
+            // another path crossing right at that midpoint had its arrow there too: it gets it back
+            var mine = new HashSet<string>(pathHandles);
+            foreach (var p in DrawingReader.Read(db, tr).Paths.Where(p => !mine.Contains(p.Id)))
+                InsertArrows(db, tr, p.Segments.Where(s => AtMid(Mid(s))), Conventions.DirBlockFor(p.IsSpur, p.IsTwoWay, p.IsCrab));
+        }
         foreach (var p in paths) InsertArrows(db, tr, p.Segments, Conventions.DirBlockFor(p.IsSpur, p.IsTwoWay, p.IsCrab));
         foreach (var c in convs) InsertArrows(db, tr, c.Segments, Conventions.DirBlockName);
     }
@@ -291,7 +300,9 @@ public static class DrawingWriter
         return db.TryGetObjectId(new Handle(h), out var id) ? id : ObjectId.Null;
     }
 
-    private static ObjectId Append(Database db, Transaction tr, Entity e)
+    /// <summary>The one way ASH adds an object to model space: it is counted, so the command ends with the selection that makes ZWCAD draw it
+    /// (<see cref="DrawingReader.SyncAppended"/>). Added past this, it exists but may stay invisible.</summary>
+    internal static ObjectId Append(Database db, Transaction tr, Entity e)
     {
         var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
         var ms = (BlockTableRecord)tr.GetObject(bt[BlockTableRecord.ModelSpace], OpenMode.ForWrite);

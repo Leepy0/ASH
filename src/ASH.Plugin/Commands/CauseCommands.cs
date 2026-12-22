@@ -123,8 +123,7 @@ public sealed class CauseCommands
             PathCommands.Run(doc, cmd, (db, tr) =>
             {
                 EraseMarks(db, tr);
-                var ms = (BlockTableRecord)tr.GetObject(PathCommands.ModelSpaceId(db, tr), OpenMode.ForWrite);
-                foreach (var m in marks) Draw(db, tr, ms, m, perM);
+                foreach (var m in marks) Draw(db, tr, m, perM);
                 PathCommands.FinalStatus = $"{cmd}: 원인 {reply.Items.Count}건, 표시 {marks.Count}개";
                 return true;
             }, refreshArrows: false, unitsPerMeter: perM);
@@ -174,11 +173,11 @@ public sealed class CauseCommands
     }
 
     /// <summary>A circle, its number in the middle and the short title beside it; colour by severity (AGVINIT puts it back to the layer's).</summary>
-    private static void Draw(Database db, Transaction tr, BlockTableRecord ms, CauseMark m, double perM)
+    private static void Draw(Database db, Transaction tr, CauseMark m, double perM)
     {
         short color = m.Item.Severity >= 2 ? (short)1 : m.Item.Severity == 1 ? (short)30 : (short)8;
         double r = MarkerM * perM, h = TextM * perM;
-        void Add(Entity e) { e.Layer = Conventions.LayerCause; e.ColorIndex = color; ms.AppendEntity(e); tr.AddNewlyCreatedDBObject(e, true); }
+        void Add(Entity e) { e.Layer = Conventions.LayerCause; e.ColorIndex = color; DrawingWriter.Append(db, tr, e); }
         Add(new Circle(new Point3d(m.At.X, m.At.Y, 0), Vector3d.ZAxis, r));
         var n = new DBText { TextString = m.Number.ToString(), Height = h, HorizontalMode = TextHorizontalMode.TextCenter, VerticalMode = TextVerticalMode.TextVerticalMid, AlignmentPoint = new Point3d(m.At.X, m.At.Y, 0) };
         Add(n);

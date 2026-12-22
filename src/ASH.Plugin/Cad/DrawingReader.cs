@@ -377,6 +377,7 @@ public static class DrawingReader
         return name.StartsWith("AGV_", StringComparison.OrdinalIgnoreCase) || Conventions.IsAsset3dBlockName(name);
     }
 
+    // In the order drawn (handles only grow): ZWCAD's selection comes back newest first, which gave converted lines and generated blocks and CPs their numbers backwards.
     // null = no filter here (another drawing than the active one, or the selection failed or matched nothing): the caller walks model space instead
     static List<ObjectId>? Selected(Database db, TypedValue[] filter)
     {
@@ -385,7 +386,7 @@ public static class DrawingReader
             var doc = ZwSoft.ZwCAD.ApplicationServices.Application.DocumentManager.MdiActiveDocument;
             if (doc == null || doc.Database != db) return null;
             var r = doc.Editor.SelectAll(new ZwSoft.ZwCAD.EditorInput.SelectionFilter(filter));
-            return r.Status == ZwSoft.ZwCAD.EditorInput.PromptStatus.OK ? r.Value.GetObjectIds().ToList() : null;
+            return r.Status == ZwSoft.ZwCAD.EditorInput.PromptStatus.OK ? r.Value.GetObjectIds().OrderBy(i => i.Handle.Value).ToList() : null;
         }
         catch (System.Exception ex) { PluginLog.Write("ASH 개체 선택 필터", ex); return null; }
     }
