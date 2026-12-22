@@ -84,6 +84,9 @@ public static class DeadlockRisk
         return -Math.Min(Out(1), Out(-1));
     }
 
+    /// <summary>Tests: this thread looks at every block per lane, as before the grid, to compare the answers.</summary>
+    [ThreadStatic] internal static bool NoGrid;
+
     const double Slack = 0.01; // metres; wider than any tolerance of Rect2.Contains
 
     sealed record Lane(LayoutPath Path, bool Fwd)
@@ -99,26 +102,27 @@ public static class DeadlockRisk
             .SelectMany(p => p.IsTwoWay ? new[] { new Lane(p, true), new Lane(p, false) } : new[] { new Lane(p, true) }).ToList();
         // block intervals along each lane by sampling (shortcut: 5 cm steps, a block thinner than that can be missed; fine for traffic blocks)
         var spans = new Dictionary<Lane, List<(double In, double Out, string B)>>();
+        var near = new BlockGrid(l.Blocks, Slack);
         foreach (var ln in lanes)
         {
             var list = new List<(double In, double Out, string B)>();
-            int n = Math.Max(2, (int)Math.Ceiling(ln.Length / 0.05));
+            double len = ln.Length; // the same sum every time: once per lane, not once per sample and block
+            int n = Math.Max(2, (int)Math.Ceiling(len / 0.05));
             var at = new Point2[n + 1];
-            for (int i = 0; i <= n; i++) at[i] = ln.At(ln.Length * i / n);
+            for (int i = 0; i <= n; i++) { double q = len * i / n; at[i] = ln.Path.PointAt(ln.Fwd ? q : len - q); }
             double x0 = at.Min(q => q.X), x1 = at.Max(q => q.X), y0 = at.Min(q => q.Y), y1 = at.Max(q => q.Y);
-            foreach (var b in l.Blocks)
+            foreach (var b in NoGrid ? l.Blocks : near.Overlapping(x0, y0, x1, y1)) // in l.Blocks order, as the walk over all of them
             {
                 // a block away from the lane's box holds none of the points: 2000 paths x 1000 blocks took 6 s without this
                 if (b.Rect.Min.X - Slack > x1 || b.Rect.Max.X + Slack < x0 || b.Rect.Min.Y - Slack > y1 || b.Rect.Max.Y + Slack < y0) continue;
                 double? start = null;
                 for (int i = 0; i <= n; i++)
                 {
-                    double s = ln.Length * i / n;
                     bool inside = b.Rect.Contains(at[i]);
-                    if (inside && start == null) start = s;
-                    if (!inside && start != null) { list.Add((start.Value, ln.Length * (i - 1) / n, b.Name)); start = null; }
+                    if (inside && start == null) start = len * i / n;
+                    if (!inside && start != null) { list.Add((start.Value, len * (i - 1) / n, b.Name)); start = null; }
                 }
-                if (start != null) list.Add((start.Value, ln.Length, b.Name));
+                if (start != null) list.Add((start.Value, len, b.Name));
             }
             spans[ln] = list.OrderBy(x => x.In).ToList();
         }
@@ -155,6 +159,55 @@ public static class DeadlockRisk
                 if (left > 0) foreach (var nx in After(ln)) Walk(nx, a.B, ln.Length - a.Out, left, 0);
             }
         return next;
+    }
+
+    /// <summary>The blocks in cells, so a lane looks only at those near its box (0.1 s of a 2,000-path check went to testing every block's box per lane).
+    /// <see cref="Overlapping"/> gives every block whose rect grown by slack meets the box (a superset is fine: the caller tests again), in list order.</summary>
+    sealed class BlockGrid
+    {
+        readonly IReadOnlyList<LayoutBlock> _blocks;
+        readonly Dictionary<(long, long), List<int>> _cells = new Dictionary<(long, long), List<int>>();
+        readonly List<int> _loose = new List<int>(); // too big or not finite: always given
+        readonly double _cell;
+
+        public BlockGrid(IReadOnlyList<LayoutBlock> blocks, double slack)
+        {
+            _blocks = blocks;
+            double sum = 0;
+            int n = 0;
+            foreach (var b in blocks)
+            {
+                double w = Math.Max(b.Rect.Max.X - b.Rect.Min.X, b.Rect.Max.Y - b.Rect.Min.Y);
+                if (w >= 0 && !double.IsInfinity(w)) { sum += w; n++; }
+            }
+            _cell = n > 0 ? Math.Max(2 * sum / n, slack * 10) : 0;
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                var r = blocks[i].Rect;
+                if (!(_cell > 0) || !Ok(r.Min.X - slack) || !Ok(r.Min.Y - slack) || !Ok(r.Max.X + slack) || !Ok(r.Max.Y + slack)
+                    || (r.Max.X - r.Min.X) / _cell > 64 || (r.Max.Y - r.Min.Y) / _cell > 64) { _loose.Add(i); continue; }
+                for (long cy = K(r.Min.Y - slack); cy <= K(r.Max.Y + slack); cy++)
+                    for (long cx = K(r.Min.X - slack); cx <= K(r.Max.X + slack); cx++)
+                    {
+                        if (!_cells.TryGetValue((cx, cy), out var list)) _cells[(cx, cy)] = list = new List<int>();
+                        list.Add(i);
+                    }
+            }
+        }
+
+        bool Ok(double v) => !double.IsNaN(v) && !double.IsInfinity(v) && Math.Abs(v / _cell) < 1e12;
+        long K(double v) => (long)Math.Floor(v / _cell);
+
+        public IEnumerable<LayoutBlock> Overlapping(double x0, double y0, double x1, double y1)
+        {
+            if (_cells.Count == 0 || !Ok(x0) || !Ok(y0) || !Ok(x1) || !Ok(y1) || (x1 - x0) / _cell * ((y1 - y0) / _cell) > _cells.Count)
+                return _blocks; // a box over most of the layout: every block, as before
+            var ids = new SortedSet<int>(_loose);
+            for (long cy = K(y0); cy <= K(y1); cy++)
+                for (long cx = K(x0); cx <= K(x1); cx++)
+                    if (_cells.TryGetValue((cx, cy), out var list)) ids.UnionWith(list);
+            return ids.Select(i => _blocks[i]);
+        }
     }
 
     /// <summary>Strongly connected sets of two or more blocks (Tarjan), each sorted by name, in name order.</summary>

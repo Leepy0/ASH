@@ -54,6 +54,7 @@ public sealed class User : IDisposable
         CpSettings.Current.Type = "traffic"; CpSettings.Current.Group = "G1"; CpSettings.Current.DetailedMode = false;
         AgvPalette.Sent.Clear();
         IssueCommands.Offered.Clear();
+        ServerLists.Forget();
         PaletteStatus.Line = s => Status = s;
         PaletteStatus.Check = (e, w) => Chip = (e, w);
         PaletteStatus.Findings = f => Problems = f.ToList();
