@@ -60,8 +60,9 @@ public static class LayoutChecker
                 res.Add(new Finding(FindingCode.CpOffPath, $"CP {id}이(가) 경로 위에 있지 않음", c.Position, id));
         }
 
+        var index = PathIndex.For(l); // near segments only: the same answer as walking every path, much sooner on a big layout
         foreach (var b in l.Blocks)
-            if (!l.Paths.Any(p => p.Segments.Any(s => Touches(b.Rect, s, l.Tolerance))))
+            if (index != null ? !index.Near(b.Rect, l.Tolerance).Any(s => Touches(b.Rect, s, l.Tolerance)) : !l.Paths.Any(p => p.Segments.Any(s => Touches(b.Rect, s, l.Tolerance))))
                 res.Add(new Finding(FindingCode.BlockTouchesNoPath, $"block {b.Name}에 닿는 경로 없음", b.Rect.Min, b.Name));
 
         // a vehicle that stops in a block (loading, parking) holds it the whole time; a parked one holds it until called, which locks the area
@@ -81,8 +82,13 @@ public static class LayoutChecker
         return res;
     }
 
-    /// <summary>Nearest point on any path. Brute force over all segments.</summary>
-    public static (LayoutPath Path, double Dist, double Offset)? Project(Layout l, Point2 p)
+    /// <summary>Nearest point on any path; a tie goes to the first segment in path order. Looks only near p on a big layout (<see cref="PathIndex"/>), with the
+    /// same answer as <see cref="ProjectWalk"/>.</summary>
+    public static (LayoutPath Path, double Dist, double Offset)? Project(Layout l, Point2 p) =>
+        PathIndex.For(l) is { } index ? index.Project(p) : ProjectWalk(l, p);
+
+    /// <summary>Nearest point on any path. Brute force over all segments (small layouts, and the reference the index is tested against).</summary>
+    internal static (LayoutPath Path, double Dist, double Offset)? ProjectWalk(Layout l, Point2 p)
     {
         (LayoutPath, double, double)? best = null;
         foreach (var path in l.Paths)

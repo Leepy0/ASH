@@ -40,6 +40,7 @@ public sealed class ModelCommands
             var path = Path.Combine(dir, ExcelFileName);
             bool made = !File.Exists(path);
             List<string>? cpNames = null;
+            Action<ProjectInput>? catalogDiff = null;
             // the [..] part holds the bare keywords only: ZWCAD offers each item between the slashes as a clickable choice, text and spaces included
             // an existing input holds hours of typing: open it, update it in place (only what the drawing added), or replace it after a second yes
             var mode = made ? "W" : PathCommands.Keyword(ed, $"\n{ExcelFileName}이(가) 이미 있습니다. O=열기, U=갱신(입력 유지, 도면에 새로 생긴 것만 추가), W=덮어쓰기(새 양식) [O/U/W] <O>", "O", "O", "U", "W");
@@ -59,17 +60,11 @@ public sealed class ModelCommands
                     File.Copy(path, bak, true);
                     ed.WriteMessage($"\n기존 파일 백업: {bak}");
                 }
-                // both reads run at once, so a server that is down stalls the command once (≈5 s), not once per read
                 var serverUrl = UserSettings.Load().ServerUrl;
-                // one asset-name read serves the drop-down and the unknown-asset warning; null = server unset/down (no drop-down, no warning)
+                // one asset-name read serves the drop-down and the unknown-asset warning; null = server unset/down (no drop-down, no warning).
+                // Fetched ahead (ServerLists): a server that is down no longer holds the command up to 3 s each time
                 IReadOnlyList<CatalogType>? catalog; IReadOnlyList<string>? assetNames;
-                using (PluginLog.Time("AGVEXCEL 서버 카탈로그"))
-                {
-                    var namesTask = System.Threading.Tasks.Task.Run(() => AssetClient.AssetNames(serverUrl));
-                    // 3 s cap, any failure = null: the template then keeps its one T_AGV row
-                    catalog = CatalogFetch.TryGet(serverUrl);
-                    assetNames = namesTask.GetAwaiter().GetResult();
-                }
+                using (PluginLog.Time("AGVEXCEL 서버 카탈로그")) (catalog, assetNames, _) = ServerLists.Get(serverUrl);
                 ExcelTemplate.AssetListFormula = assetNames == null ? "" : string.Join(",", assetNames);
                 // said after the write succeeds, per mode: W builds a new form, U keeps the existing AGV_Types
                 string Filled() => catalog != null ? $"\n카탈로그 타입 {catalog.Count}개로 AGV_Types를 채웠습니다."
@@ -104,7 +99,12 @@ public sealed class ModelCommands
                     ed.WriteMessage(Filled());
                     foreach (var c in changes) ed.WriteMessage($"\n  {c}");
                     if (changes.All(c => c.StartsWith(ExcelTemplate.NeedPrefix, StringComparison.Ordinal))) ed.WriteMessage("\n  추가할 내용이 없습니다(드롭다운 목록만 다시 설정).");
-                    if (catalog != null)
+                    // the check of the Excel against the catalog reads the input that the marks below read anyway (one opening of the file, not two)
+                    if (catalog != null && cpNames != null) catalogDiff = now =>
+                    {
+                        foreach (var w in InputValidator.CatalogDiff(now, catalog, assetNames)) ed.WriteMessage($"\n  경고: {w.Message}");
+                    };
+                    else if (catalog != null)
                     {
                         try
                         {
@@ -117,7 +117,7 @@ public sealed class ModelCommands
                     }
                 }
             }
-            if (mode != "O" && cpNames != null) ValidateAndMark(ed, path, dir, cpNames); // red / orange cells for what the checks object to
+            if (mode != "O" && cpNames != null) ValidateAndMark(ed, path, dir, cpNames, catalogDiff); // red / orange cells for what the checks object to
             ExcelCom.SaveKept(); // the update and the marks, saved once (a failure is reported below like any Excel error)
             ExcelCom.End(); // before the user's Excel opens the file below
             ed.WriteMessage(mode == "O" ? $"\n엑셀 입력 열기: {path}" : mode == "U" ? $"\n엑셀 입력 갱신: {path}" : $"\n엑셀 양식 생성: {path}");
@@ -162,10 +162,30 @@ public sealed class ModelCommands
     }
 
     /// <summary>Reads the input just written, checks it against the drawing's CP names and marks the cells (see <see cref="MarkExcel"/>).</summary>
-    private static void ValidateAndMark(Editor ed, string xlsx, string dir, IReadOnlyCollection<string> cpNames)
+    /// <summary>Reads the input, checks it and marks the cells. A file read directly is marked in the same opened workbook and saved once (it was opened twice:
+    /// 0.1 to 0.4 s on a big input); Excel's way (encryption, a lock) and a failed direct mark go through <see cref="MarkExcel"/> as before.
+    /// <paramref name="also"/> gets the input first (AGVEXCEL's catalog check).</summary>
+    private static void ValidateAndMark(Editor ed, string xlsx, string dir, IReadOnlyCollection<string> cpNames, Action<ProjectInput>? also = null)
     {
-        var input = LoadInput(ed, xlsx, dir);
-        if (input != null) MarkExcel(ed, xlsx, InputValidator.Validate(input, cpNames));
+        List<Finding>? marked = null;
+        var input = LoadInput(ed, xlsx, dir, (wb, direct, read) =>
+        {
+            try { also?.Invoke(read); }
+            catch (System.Exception ex) when (!(ex is OperationCanceledException)) { PluginLog.Write("AGVEXCEL catalog diff", ex); }
+            if (!direct) return;
+            var findings = InputValidator.Validate(read, cpNames);
+            try { using (PluginLog.Time("Excel 표시 직접(같은 파일)")) ExcelMarks.MarkOpened(wb, xlsx, findings); marked = findings; }
+            catch (System.Exception ex) when (!(ex is OperationCanceledException)) { PluginLog.Write("Excel marks direct failed", ex); }
+        });
+        if (input == null) return;
+        if (marked != null) MarkSaid(ed, marked);
+        else MarkExcel(ed, xlsx, InputValidator.Validate(input, cpNames));
+    }
+
+    static void MarkSaid(Editor ed, IReadOnlyList<Finding> findings)
+    {
+        int e = findings.Count(f => f.Code == FindingCode.InputError && f.EntityId?.IndexOf('!') > 0), w = findings.Count(f => f.Code == FindingCode.InputWarning && f.EntityId?.IndexOf('!') > 0);
+        ed.WriteMessage(e + w == 0 ? "\n엑셀 표시: 없음" : $"\n엑셀 표시: 오류 {e}건(빨강), 경고 {w}건(주황) — 칸의 메모에 내용이 있습니다.");
     }
 
     /// <summary>Colours the cells the findings name (red = error, orange = warning, the message as a cell comment) and clears the marks of the last run. The file
@@ -184,8 +204,7 @@ public sealed class ModelCommands
                 using (PluginLog.Time("Excel 표시 읽기")) using (var wb = ExcelCom.Read(xlsx, out _)) ExcelMarks.Apply(wb, findings, log);
                 using (PluginLog.Time($"Excel 표시 쓰기({log.Count}개)")) ExcelCom.Apply(xlsx, log);
             }
-            int e = findings.Count(f => f.Code == FindingCode.InputError && f.EntityId?.IndexOf('!') > 0), w = findings.Count(f => f.Code == FindingCode.InputWarning && f.EntityId?.IndexOf('!') > 0);
-            ed.WriteMessage(e + w == 0 ? "\n엑셀 표시: 없음" : $"\n엑셀 표시: 오류 {e}건(빨강), 경고 {w}건(주황) — 칸의 메모에 내용이 있습니다.");
+            MarkSaid(ed, findings);
         }
         catch (System.Exception ex) when (!(ex is OperationCanceledException))
         {
@@ -317,7 +336,8 @@ public sealed class ModelCommands
     /// <summary>input.xlsx as a ProjectInput; null (after saying why) when it cannot be had. The file is read directly; when that fails (company document encryption
     /// leaves only Excel able to read it, or Excel has it locked) Excel is asked for the cells. Whichever way it was read, the cells are also written to
     /// input.cells.tsv beside the workbook so ash-run can still read them.</summary>
-    internal static ProjectInput? LoadInput(Editor ed, string xlsx, string dir)
+    /// <param name="then">With the workbook still open: the input read from it, and whether the file was opened directly (false: through Excel).</param>
+    internal static ProjectInput? LoadInput(Editor ed, string xlsx, string dir, Action<ClosedXML.Excel.XLWorkbook, bool, ProjectInput>? then = null)
     {
         ClosedXML.Excel.XLWorkbook? wb = null;
         try
@@ -332,6 +352,7 @@ public sealed class ModelCommands
                     ed.WriteMessage("\nxlsx를 직접 읽지 못해(" + ex.GetType().Name + ") 엑셀로 읽습니다…");
                     PluginLog.Write("AGVMODEL direct read failed", ex);
                 }
+            bool viaExcel = wb == null;
             if (wb == null)
                 try
                 {
@@ -363,6 +384,7 @@ public sealed class ModelCommands
             try { using (PluginLog.Time("셀 스냅샷")) CellDump.Write(wb, Path.Combine(dir, CellDump.FileName)); }
             catch (System.Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             { ed.WriteMessage("\n경고: 셀 스냅샷(" + CellDump.FileName + ")을 쓰지 못했습니다. ash-run이 암호화된 input.xlsx를 읽지 못할 수 있습니다: " + ex.Message); }
+            then?.Invoke(wb, direct == null && !viaExcel, input);
             return input;
         }
         finally { wb?.Dispose(); }

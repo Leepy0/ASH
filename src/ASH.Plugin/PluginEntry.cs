@@ -31,6 +31,27 @@ public sealed class PluginEntry : IExtensionApplication
         catch (System.Exception ex) { PluginLog.Write("document hook failed", ex); }
         try { StartUpdateCheck(); }
         catch (System.Exception ex) { Debug.WriteLine("ASH update: " + ex); }
+        try { StartWarmup(); }
+        catch (System.Exception ex) { PluginLog.Write("warmup start failed", ex); }
+    }
+
+    // a few seconds after start, on a low-priority worker: the check, generators and Excel code compiled and loaded before the first command needs them
+    // (0.3 s rule: the first AGVCHECK or AGVEXCEL of a session took 0.3 to 0.9 s longer), then the server's lists AGVEXCEL asks for
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StartWarmup()
+    {
+        var url = ASH.Core.Settings.UserSettings.Load().ServerUrl;
+        var t = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                System.Threading.Thread.Sleep(3000);
+                ASH.Core.Warmup.Run(System.IO.Path.GetTempPath(), m => PluginLog.Write(m));
+                Commands.ServerLists.Prefetch(url);
+            }
+            catch (System.Exception ex) { PluginLog.Write("warmup", ex); }
+        }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "LSH warmup" };
+        t.Start();
     }
 
     public void Terminate()

@@ -97,6 +97,14 @@ public static class ExcelMarks
 
     /// <summary>Marks the file in place (opened directly, saved atomically); false and nothing written when there was nothing to clear or mark. Throws like
     /// opening and saving a workbook do (encrypted or locked file): the caller falls back to Excel.</summary>
+    /// <summary>As <see cref="MarkFile"/> on a workbook the caller opened from <paramref name="path"/> and only read since: no second opening of the file.</summary>
+    public static bool MarkOpened(XLWorkbook wb, string path, IEnumerable<Finding> findings)
+    {
+        if (Apply(wb, findings) == 0) return false;
+        ExcelTemplate.Save(wb, path);
+        return true;
+    }
+
     public static bool MarkFile(string path, IEnumerable<Finding> findings)
     {
         using var wb = ExcelReader.Open(path);
