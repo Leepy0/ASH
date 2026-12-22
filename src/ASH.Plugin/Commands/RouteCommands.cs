@@ -174,10 +174,5 @@ public sealed class RouteCommands
         return t;
     }
 
-    static void Add(Database db, Transaction tr, Entity e)
-    {
-        var ms = (BlockTableRecord)tr.GetObject(PathCommands.ModelSpaceId(db, tr), OpenMode.ForWrite);
-        try { ms.AppendEntity(e); } catch { e.Dispose(); throw; }
-        tr.AddNewlyCreatedDBObject(e, true);
-    }
+    static void Add(Database db, Transaction tr, Entity e) => DrawingWriter.Append(db, tr, e);
 }

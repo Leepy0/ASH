@@ -187,10 +187,10 @@ public static class AnalysisPages
 .pr.on{border:2px solid var(--blue);background:var(--blue-b)}.pr .pn b{display:block}.pr .pn span{font-size:13px;color:var(--sub2)}
 .pr .v{text-align:center}.pr .v b{display:block;font-size:16px}.pr .v>span{font-size:12px;color:var(--sub2)}
 .mapb{min-width:0}.mw{flex:1;min-height:0;display:flex;gap:14px}
-.mv{flex:1;min-width:0;min-height:260px;position:relative;background:var(--gray-b);border-radius:10px;overflow:hidden}
+.mv{container-type:inline-size;flex:1;min-width:0;min-height:260px;position:relative;background:var(--gray-b);border-radius:10px;overflow:hidden}
 .mv svg.bm{position:absolute;inset:0;width:100%;height:100%}
 .mv svg.mm{position:absolute;top:10px;right:10px;width:150px;height:96px;background:#fff;border:1px solid var(--line2);border-radius:8px}
-.mv .segc{position:absolute;left:10px;bottom:10px}
+.mv .segc{position:absolute;left:10px;bottom:10px}@container (max-width:330px){.mv .segc{bottom:50px}}
 .mv .zb{position:absolute;right:10px;bottom:10px;display:flex;gap:4px}.mv .zb button{min-height:32px;min-width:36px;padding:0 10px;background:#fff;border:1px solid var(--line2)}
 .rk{width:220px;flex:none;display:flex;flex-direction:column}.rk ol{list-style:none;margin:0;padding:0}
 .rk li{display:flex;align-items:center;gap:8px;min-height:36px;border-bottom:1px solid var(--line)}.rk li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -244,10 +244,9 @@ public static class AnalysisPages
             // the open analysis' running percent follows the poll
             var st = on && c == "blue" ? $"실행 중 <span data-field=\"running.progress\">{H(text[5..])}</span>" : H(text);
             var when = Md(r.LastSentUtc);
-            var count = r.Chips.Where(x => x.Total != null).OrderByDescending(x => x.Selected).Select(x => x.Total).FirstOrDefault();
             sb.Append($"<a class=\"lr c-{c}{(on ? " on" : "")}\" href=\"/analyses/{H(r.Id)}{(l.Keep.Length > 0 ? "?" + H(l.Keep) : "")}\"{(on ? " aria-current=\"page\"" : "")}>" +
                 $"<i class=\"dot\" aria-hidden=\"true\"></i><span class=\"t\"><b>{H(r.Name)}</b><span class=\"st\">{st}{(when.Length > 0 && c != "blue" ? " · " + when : "")}</span></span>" +
-                (count is { } n ? $"<em>{n}대</em>" : "") + "</a>");
+                (r.Total is { } n ? $"<em>{n}대</em>" : "") + "</a>");
         }
         sb.Append("</nav>");
         sb.Append($"<a class=\"lp-x\" href=\"/analyses/unclassified\">분석에 넣지 않은 작업 {l.Unclassified}건 ›</a></aside>");

@@ -936,7 +936,7 @@ tr.over td{background:var(--red-b)}tr.under td{color:var(--sub2)}
                 sb.Append($"<circle cx=\"{X(p.Active)}\" cy=\"{Y(p.Mean)}\" r=\"{(p.Failed > 0 ? 4 : 2.5)}\" fill=\"{(p.Failed > 0 ? "#d70015" : "#007aff")}\"><title>{p.Active}대: 평균 {Pct(p.Mean)} ({p.Runs}회, 실패 {p.Failed}회)</title></circle>");
         }
         sb.Append($"<line x1=\"{l}\" x2=\"{w - r}\" y1=\"{Y(utilMax)}\" y2=\"{Y(utilMax)}\" stroke=\"#d70015\" stroke-dasharray=\"5 4\"/>");
-        if (decided is { } d) sb.Append($"<line x1=\"{X(d)}\" x2=\"{X(d)}\" y1=\"{t}\" y2=\"{h - b}\" stroke=\"#248a3d\" stroke-width=\"2\"/><text x=\"{X(d)}\" y=\"{t - 4}\" font-size=\"11\" font-weight=\"600\" text-anchor=\"middle\" fill=\"#248a3d\">권장 {d}</text>");
+        if (decided is { } d) sb.Append($"<line x1=\"{X(d)}\" x2=\"{X(d)}\" y1=\"{t}\" y2=\"{h - b}\" stroke=\"#248a3d\" stroke-width=\"2\"/><text x=\"{X(d)}\" y=\"{t - 4}\" font-size=\"11\" font-weight=\"600\" text-anchor=\"{(d - lo < (hi - lo) * 0.4 ? "start" : "middle")}\" dx=\"{(d - lo < (hi - lo) * 0.4 ? 4 : 0)}\" dy=\"{(d - lo < (hi - lo) * 0.4 ? 16 : 0)}\" fill=\"#248a3d\">권장 {d}</text>");
         sb.Append("</svg>");
         return sb.ToString();
     }

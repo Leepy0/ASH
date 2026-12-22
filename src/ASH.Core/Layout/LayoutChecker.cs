@@ -21,61 +21,62 @@ public static class LayoutChecker
         // a two-way path's free end is a turnaround (the vehicle drives back out), like a spur: only a one-way dead end traps vehicles
         foreach (var (path, atStart) in g.DanglingEnds)
             if (!path.IsSpur && !path.IsTwoWay)
-                res.Add(new Finding(FindingCode.DanglingEnd, $"Path {path.Name} has a free {(atStart ? "start" : "end")}",
+                res.Add(new Finding(FindingCode.DanglingEnd, $"경로 {path.Name}의 {(atStart ? "시작점" : "끝점")}이 다른 경로와 이어지지 않음",
                     atStart ? path.Start : path.End, path.Name));
 
         foreach (var n in g.Nodes)
             if (n.Degree >= 2 && (n.InCount == 0 || n.OutCount == 0))
                 res.Add(new Finding(FindingCode.DeadEndNode,
-                    n.InCount == 0 ? "Node has only outgoing paths" : "Node has only incoming paths", n.Position, null));
+                    n.InCount == 0 ? "나가는 경로만 있는 점: 차량이 들어올 수 없음" : "들어오는 경로만 있는 점: 차량이 나갈 수 없음", n.Position, null));
 
         var pathNames = l.Paths.GroupBy(p => p.Name).Where(x => x.Count() > 1).Select(x => x.Key);
         var dupPaths = new HashSet<string>(pathNames);
         foreach (var p in l.Paths)
         {
             var at = p.Segments.Count > 0 ? p.Start : default;
-            if (dupPaths.Contains(p.Name)) res.Add(new Finding(FindingCode.DuplicatePathName, $"Duplicate path name {p.Name}", at, p.Name));
-            if (!IsValidName(p.Name)) res.Add(new Finding(FindingCode.InvalidName, $"Invalid path name '{p.Name}'", at, p.Name));
+            if (dupPaths.Contains(p.Name)) res.Add(new Finding(FindingCode.DuplicatePathName, $"경로 이름 {p.Name} 중복", at, p.Name));
+            if (!IsValidName(p.Name)) res.Add(new Finding(FindingCode.InvalidName, $"경로 이름 '{p.Name}'은(는) 쓸 수 없음(공백·예약어·'?')", at, p.Name));
         }
         var dupBlocks = new HashSet<string>(l.Blocks.GroupBy(b => b.Name).Where(x => x.Count() > 1).Select(x => x.Key));
         foreach (var b in l.Blocks)
         {
-            if (!IsValidName(b.Name)) res.Add(new Finding(FindingCode.InvalidName, $"Invalid block name '{b.Name}'", b.Rect.Min, b.Name));
-            else if (dupBlocks.Contains(b.Name)) res.Add(new Finding(FindingCode.DuplicateBlockName, $"Duplicate block name {b.Name}", b.Rect.Min, b.Name));
+            if (!IsValidName(b.Name)) res.Add(new Finding(FindingCode.InvalidName, b.Name.Length == 0 ? "block에 이름 없음" : $"block 이름 '{b.Name}'은(는) 쓸 수 없음(공백·예약어·'?')", b.Rect.Min, b.Name));
+            else if (dupBlocks.Contains(b.Name)) res.Add(new Finding(FindingCode.DuplicateBlockName, $"block 이름 {b.Name} 중복", b.Rect.Min, b.Name));
         }
 
+        var dupCps = new HashSet<string>(l.Cps.GroupBy(c => c.Name ?? "").Where(x => x.Count() > 1).Select(x => x.Key));
         foreach (var c in l.Cps)
         {
             string id = string.IsNullOrWhiteSpace(c.Name) ? c.Id : c.Name;
             if (string.IsNullOrWhiteSpace(c.Name))
-                res.Add(new Finding(FindingCode.UnnamedCp, "CP has no name", c.Position, id));
+                res.Add(new Finding(FindingCode.UnnamedCp, "CP에 이름 없음", c.Position, id));
             else if (!IsValidName(c.Name))
-                res.Add(new Finding(FindingCode.InvalidName, $"Invalid CP name '{c.Name}'", c.Position, id));
-            else if (l.Cps.Count(x => x.Name == c.Name) > 1)
-                res.Add(new Finding(FindingCode.DuplicateCpName, $"Duplicate CP name {c.Name}", c.Position, id));
+                res.Add(new Finding(FindingCode.InvalidName, $"CP 이름 '{c.Name}'은(는) 쓸 수 없음(공백·예약어·'?')", c.Position, id));
+            else if (dupCps.Contains(c.Name))
+                res.Add(new Finding(FindingCode.DuplicateCpName, $"CP 이름 {c.Name} 중복", c.Position, id));
 
             var pr = Project(l, c.Position);
             if (pr == null || pr.Value.Offset > o.CpMaxOffset)
-                res.Add(new Finding(FindingCode.CpOffPath, $"CP {id} is off the path network", c.Position, id));
+                res.Add(new Finding(FindingCode.CpOffPath, $"CP {id}이(가) 경로 위에 있지 않음", c.Position, id));
         }
 
         foreach (var b in l.Blocks)
             if (!l.Paths.Any(p => p.Segments.Any(s => Touches(b.Rect, s, l.Tolerance))))
-                res.Add(new Finding(FindingCode.BlockTouchesNoPath, $"Block {b.Name} touches no path", b.Rect.Min, b.Name));
+                res.Add(new Finding(FindingCode.BlockTouchesNoPath, $"block {b.Name}에 닿는 경로 없음", b.Rect.Min, b.Name));
 
         // a vehicle that stops in a block (loading, parking) holds it the whole time; a parked one holds it until called, which locks the area
         foreach (var b in l.Blocks)
             foreach (var c in l.Cps.Where(c => c.Type != "traffic" && b.Rect.Contains(c.Position)))
-                res.Add(new Finding(FindingCode.StopCpInBlock, $"CP {c.Name} ({c.Type}) is inside block {b.Name}: a vehicle stopping there holds the block", c.Position, c.Name));
+                res.Add(new Finding(FindingCode.StopCpInBlock, $"CP {c.Name}({ASH.Core.Traffic.CpTypes.Korean(c.Type)})이 block {b.Name} 안에 있음: 차량이 서 있는 동안 block을 계속 잡음", c.Position, c.Name));
 
         foreach (var pt in PathSplitter.FindUnsplitIntersections(l.Paths, l.Tolerance))
-            res.Add(new Finding(FindingCode.UnsplitIntersection, "Paths cross without a split", pt, null));
+            res.Add(new Finding(FindingCode.UnsplitIntersection, "경로가 교차하는데 나뉘어 있지 않음", pt, null));
 
         if (o.RouteCpNames != null)
         {
             var have = new HashSet<string>(l.Cps.Select(c => c.Name));
             foreach (var n in o.RouteCpNames.Distinct().Where(n => !have.Contains(n)))
-                res.Add(new Finding(FindingCode.RouteCpMissing, $"Route CP {n} not found in layout", default, n));
+                res.Add(new Finding(FindingCode.RouteCpMissing, $"루트의 CP {n}이(가) 도면에 없음", default, n));
         }
         return res;
     }

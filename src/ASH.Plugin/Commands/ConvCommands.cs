@@ -78,7 +78,7 @@ public sealed class ConvCommands
             var (dist, pt, ang) = conv.Nearest(new Point2(pr.PickedPoint.X, pr.PickedPoint.Y));
             // earlier markers of this conveyor (and their labels) go
             foreach (var id in DrawingReader.ModelSpace(db, tr, OpenMode.ForRead))
-                if (tr.GetObject(id, OpenMode.ForRead) is Line old && DrawingReader.Eq(old.Layer, Conventions.LayerConvUse) && XData.ReadUse(old) is { } u && DrawingReader.Eq(u.Name, name))
+                if (!id.IsErased && tr.GetObject(id, OpenMode.ForRead) is Line old && DrawingReader.Eq(old.Layer, Conventions.LayerConvUse) && XData.ReadUse(old) is { } u && DrawingReader.Eq(u.Name, name))
                 {
                     var lt = Label(db, tr, u.LabelHandle);
                     lt?.Erase();
@@ -87,16 +87,13 @@ public sealed class ConvCommands
                 }
             double per = DrawingUnits.PerMeter, nx = -Math.Sin(ang), ny = Math.Cos(ang);
             double half = Math.Max(Math.Abs(pl.NumberOfVertices > 0 ? pl.GetStartWidthAt(0) : 0), 0.6 * per) / 2 + 0.1 * per;
-            var ms = (BlockTableRecord)tr.GetObject(PathCommands.ModelSpaceId(db, tr), OpenMode.ForWrite);
             var bar = new Line(new Point3d(pt.X - nx * half, pt.Y - ny * half, 0), new Point3d(pt.X + nx * half, pt.Y + ny * half, 0)) { Layer = Conventions.LayerConvUse };
-            ms.AppendEntity(bar);
-            tr.AddNewlyCreatedDBObject(bar, true);
+            DrawingWriter.Append(db, tr, bar);
             double ta = ang > Math.PI / 2 || ang <= -Math.PI / 2 ? ang + Math.PI : ang; // keep the text readable
             var text = new DBText { Layer = Conventions.LayerConvUse, TextString = name + " 소비", Height = LabelHeightM * per, Rotation = ta,
                 TextStyleId = Asset3dCommands.KoreanTextStyle(db, tr), HorizontalMode = TextHorizontalMode.TextCenter, VerticalMode = TextVerticalMode.TextVerticalMid };
             text.AlignmentPoint = new Point3d(pt.X - nx * (half + 0.3 * per), pt.Y - ny * (half + 0.3 * per), 0); // the right-hand side; the name label is on the left
-            ms.AppendEntity(text);
-            tr.AddNewlyCreatedDBObject(text, true);
+            DrawingWriter.Append(db, tr, text);
             text.AdjustAlignment(db);
             XData.WriteUse(bar, name, text.Handle.ToString(), tr);
             double m = dist / per;
@@ -153,9 +150,7 @@ public sealed class ConvCommands
         if (t == null)
         {
             t = new DBText();
-            var ms = (BlockTableRecord)tr.GetObject(PathCommands.ModelSpaceId(db, tr), OpenMode.ForWrite);
-            ms.AppendEntity(t);
-            tr.AddNewlyCreatedDBObject(t, true);
+            DrawingWriter.Append(db, tr, t);
         }
         t.Layer = Conventions.LayerConv;
         t.TextString = name;

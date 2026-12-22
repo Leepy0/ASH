@@ -374,12 +374,10 @@ public sealed class PathCommands
             }
         var gaps = PathConnect.Gaps(DrawingReader.Read(db, tr));
         double r = 0.25 * DrawingUnits.ArrowMeters * DrawingUnits.PerMeter;
-        var ms = (BlockTableRecord)tr.GetObject(ModelSpaceId(db, tr), OpenMode.ForWrite);
         foreach (var g in gaps)
         {
             var c = new Circle(new ZwSoft.ZwCAD.Geometry.Point3d(g.At.X, g.At.Y, 0), ZwSoft.ZwCAD.Geometry.Vector3d.ZAxis, r) { Layer = Conventions.LayerPathGap, ColorIndex = g.Flow ? 30 : InitCommands.ByLayer };
-            ms.AppendEntity(c);
-            tr.AddNewlyCreatedDBObject(c, true);
+            DrawingWriter.Append(db, tr, c);
         }
         int free = gaps.Count(g => !g.Flow), flow = gaps.Count - free;
         return (free > 0 ? $"끊긴 끝 {free}개" : "끊긴 끝 없음") + (flow > 0 ? $" · 흐름 막힘 {flow}곳" : "");
@@ -806,6 +804,10 @@ public sealed class PathCommands
             // Esc in a nested prompt: abort without committing
             Ui.PaletteStatus.Set($"{cmd} 취소");
         }
+        catch (ZwSoft.ZwCAD.Runtime.Exception ex) when (ex.ErrorStatus == ErrorStatus.OnLockedLayer)
+        {
+            SayLocked(doc, cmd, ex);
+        }
         catch (System.Exception ex)
         {
             doc.Editor.WriteMessage($"\n{cmd} 오류: {ex.GetType().Name}: {ex.Message}");
@@ -817,6 +819,20 @@ public sealed class PathCommands
         {
             DrawingUnits.PerMeter = 1.0;
         }
+    }
+
+    /// <summary>A command stopped at an object on a locked layer: the user's own lock, not a fault of the program, so the message names the layers to
+    /// unlock instead of offering to report an error. Nothing was changed.</summary>
+    internal static void SayLocked(Document doc, string cmd, System.Exception ex)
+    {
+        PluginLog.Write(cmd + " locked layer", ex);
+        List<string> locked;
+        using (var tr = doc.Database.TransactionManager.StartOpenCloseTransaction())
+            locked = ((LayerTable)tr.GetObject(doc.Database.LayerTableId, OpenMode.ForRead)).Cast<ObjectId>().Select(i => (LayerTableRecord)tr.GetObject(i, OpenMode.ForRead))
+                .Where(l => l.IsLocked && l.Name.StartsWith("AGV_", StringComparison.OrdinalIgnoreCase)).Select(l => l.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        var names = locked.Count > 0 ? ": " + string.Join(", ", locked) : "";
+        doc.Editor.WriteMessage($"\n{Ui.PaletteStatus.NameOf(cmd)} 중단: 잠긴 레이어의 객체는 바꿀 수 없어 도면을 그대로 두었습니다. 레이어 잠금을 풀고 다시 하세요{names}");
+        Ui.PaletteStatus.Set($"{cmd} 중단: 레이어 잠금을 푸세요{names}");
     }
 
     /// <summary>Hands the palette's "그룹 보기" list the CP groups as the command left them (also feeds the status line's hidden-group count). Never fails the command.</summary>

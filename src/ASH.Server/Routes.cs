@@ -12,7 +12,25 @@ internal static partial class Routes
     internal const string NameNoteError = "이름은 100자, 메모는 200자까지이며 폼 데이터(name, note)가 필요합니다.";
     internal const string WorkerOff = "이 서버는 작업을 실행하지 않습니다(Jobs:Enabled 또는 Jobs:WorkerEnabled가 false).";
 
-    internal static IResult Msg(int status, string text) => Results.Text(text, "text/plain; charset=utf-8", Encoding.UTF8, status);
+    internal static IResult Msg(int status, string text) => new MsgResult(status, text);
+
+    /// <summary>A short message: plain text for the plugin, scripts and page fetches; a page with the menu and a way back when a browser opens the address
+    /// (an old link to a deleted job used to end on a bare line of text).</summary>
+    sealed class MsgResult(int status, string text) : IResult, IStatusCodeHttpResult
+    {
+        public int? StatusCode => status;
+
+        public Task ExecuteAsync(HttpContext ctx) => WantsPage(ctx)
+            ? Results.Text(MessagePage(status, text), "text/html; charset=utf-8", Encoding.UTF8, status).ExecuteAsync(ctx)
+            : Results.Text(text, "text/plain; charset=utf-8", Encoding.UTF8, status).ExecuteAsync(ctx);
+    }
+
+    internal static bool WantsPage(HttpContext ctx) =>
+        !ctx.Request.Path.StartsWithSegments("/api") && ctx.Request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase);
+
+    internal static string MessagePage(int status, string text) => JobPages.Page("LSH " + status,
+        $"<div class=\"hint\" style=\"padding-top:80px;text-align:center\"><div class=\"t2\">{System.Net.WebUtility.HtmlEncode(text)}</div>" +
+        "<p><a class=\"btn\" href=\"javascript:history.back()\">뒤로</a> <a class=\"btn\" href=\"/\">홈으로</a></p></div>");
 
     internal static string ClientIp(HttpContext ctx)
     {

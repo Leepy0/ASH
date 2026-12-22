@@ -5,7 +5,7 @@
 # 서명 없음: PC가 사내 서버의 매니페스트를 이 릴리스의 같은 파일(github.com)과 대조한다. Secret이 필요 없어 누가 push해도 릴리스된다.
 #
 # 시간 단축 구조: 테스트를 프레임워크·조각별 job으로 나눠 동시에 돌리고, 패키징도 따로 동시에 한다.
-# 릴리스는 모든 테스트 job과 패키징이 성공해야만 만든다(테스트를 빼지 않음: ASH.Tests net10/net48 전부 + ASH.Server.Tests).
+# 릴리스는 모든 테스트 job과 패키징이 성공해야만 만든다(테스트를 빼지 않음: ASH.Tests net10/net48 전부 + ASH.Server.Tests + ASH.Plugin.Tests).
 name: release
 
 on:
@@ -88,6 +88,11 @@ jobs:
             filter: ''
           - name: server-net10
             project: tests/ASH.Server.Tests/ASH.Server.Tests.csproj
+            framework: net10.0
+            filter: ''
+          # 플러그인 명령을 가상 ZWCAD(FakeCad)로 돌리는 사용자 use case 테스트
+          - name: plugin-net10
+            project: tests/ASH.Plugin.Tests/ASH.Plugin.Tests.csproj
             framework: net10.0
             filter: ''
     steps:

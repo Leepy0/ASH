@@ -141,9 +141,13 @@ public sealed class AnalysisStore
     public (string AnalysisId, string PlanId, int Version) Assign(JobStore jobs, string jobId, string analysisId, string planId, string note)
         => Place(jobs, jobId, analysisId, planId, j => j.VersionNote = note ?? "");
 
-    /// <summary>Moves a job to another plan; it becomes that plan's next version.</summary>
     /// <summary>Files the job as the next version of the plan; moved to another analysis it leaves that analysis' comparison (Selected off).</summary>
-    public void Move(JobStore jobs, string jobId, string analysisId, string planId) => Place(jobs, jobId, analysisId, planId, j => { if (j.AnalysisId != analysisId) j.Selected = false; });
+    public void Move(JobStore jobs, string jobId, string analysisId, string planId)
+    {
+        // 옮기기 with the plan it is already in: keep the version number (it used to renumber v1 to v3)
+        if (jobs.Get(jobId) is { } now && now.AnalysisId == analysisId && now.PlanId == planId) return;
+        Place(jobs, jobId, analysisId, planId, j => { if (j.AnalysisId != analysisId) j.Selected = false; });
+    }
 
     public void SetSelected(JobStore jobs, string jobId, bool on)
     {

@@ -47,9 +47,7 @@ public sealed class Line3dCommands
             if (first.Status != PromptStatus.OK) return false;
             var pl = new Polyline { Layer = layer };
             pl.AddVertexAt(0, new Point2d(first.Value.X, first.Value.Y), 0, w, w);
-            var btr = (BlockTableRecord)tr.GetObject(ms, OpenMode.ForWrite);
-            btr.AppendEntity(pl);
-            tr.AddNewlyCreatedDBObject(pl, true);
+            DrawingWriter.Append(db, tr, pl);
             bool closed = false;
             while (!closed)
             {

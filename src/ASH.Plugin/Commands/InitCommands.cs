@@ -46,6 +46,7 @@ public sealed class InitCommands
                     ed.WriteMessage($"\n경고: 기존 {Conventions.CpBlockName} 블록 정의에 어트리뷰트 {string.Join(", ", missing)}이(가) 없습니다. 블록 정의를 고치거나 지운 뒤 AGVINIT을 다시 실행하세요.");
             }
         }
+        catch (ZwSoft.ZwCAD.Runtime.Exception ex) when (ex.ErrorStatus == ErrorStatus.OnLockedLayer) { PathCommands.SayLocked(doc, "AGVINIT", ex); }
         catch (System.Exception ex)
         {
             ed.WriteMessage($"\nAGVINIT 오류: {ex.Message}");
